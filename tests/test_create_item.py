@@ -329,22 +329,29 @@ def test_create_item_extensions_unique():
     assert extensions == [raster]
 
 
-def test_create_item_old_extensions():
+@pytest.mark.parametrize("name", ["projection", "raster", "eo"])
+def test_create_item_old_extensions(name):
     """Warn for user projection, raster or eo extensions that aren't v2.x."""
     src_path = os.path.join(PREFIX, "dataset_cog.tif")
-    old = "https://stac-extensions.github.io/raster/v1.1.0/schema.json"
+    old = f"https://stac-extensions.github.io/{name}/v1.1.0/schema.json"
     with pytest.warns(UserWarning, match="is not v2.x"):
         create_stac_item(src_path, extensions=[old])
 
+
+@pytest.mark.parametrize(
+    "extension",
+    [
+        "https://stac-extensions.github.io/projection/v2.0.0/schema.json",
+        "https://stac-extensions.github.io/file/v1.0.0/schema.json",
+    ],
+    ids=["projection-v2", "other-extension-v1"],
+)
+def test_create_item_supported_extensions(extension):
+    """No warning for v2.x projection, raster or eo extensions, or for other extensions."""
+    src_path = os.path.join(PREFIX, "dataset_cog.tif")
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        create_stac_item(
-            src_path,
-            extensions=[
-                "https://stac-extensions.github.io/projection/v2.0.0/schema.json",
-                "https://stac-extensions.github.io/file/v1.0.0/schema.json",
-            ],
-        )
+        create_stac_item(src_path, extensions=[extension])
 
 
 def test_create_item_properties_not_modified():
@@ -446,7 +453,9 @@ def test_stats_unique_values():
         item = create_stac_item(src_path, with_raster=True, histogram_bins=3)
 
     with pytest.raises(ValueError):
-        create_stac_item(src_path, with_raster=True, histogram_bins=3, histogram_range=(0, -1))
+        create_stac_item(
+            src_path, with_raster=True, histogram_bins=3, histogram_range=(0, -1)
+        )
 
     with pytest.raises(ValueError):
         create_stac_item(src_path, with_raster=True, histogram_range=(0, -1))
@@ -600,13 +609,16 @@ def test_create_item_user_assets():
         "https://stac-extensions.github.io/eo/v2.0.0/schema.json",
     ]
 
-    # STAC 1.0 band fields
-    for key in ["raster:bands", "eo:bands"]:
-        with pytest.warns(UserWarning, match="replaced by `bands`"):
-            create_stac_item(
-                src_path,
-                assets={"cog": pystac.Asset(href=src_path, extra_fields={key: []})},
-            )
+
+@pytest.mark.parametrize("key", ["raster:bands", "eo:bands"]) # STAC 1.0 band fields
+def test_create_item_legacy_band_fields(key):
+    """Warn for STAC 1.0 band fields in user `assets`."""
+    src_path = os.path.join(PREFIX, "dataset_cog.tif")
+    with pytest.warns(UserWarning, match="replaced by `bands`"):
+        create_stac_item(
+            src_path,
+            assets={"cog": pystac.Asset(href=src_path, extra_fields={key: []})},
+        )
 
 
 def test_create_item_extensions_from_properties():

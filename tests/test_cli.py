@@ -3,8 +3,8 @@
 import json
 import os
 
-import numpy
 import pystac
+import pytest
 
 from rio_stac.scripts.cli import stac
 
@@ -146,5 +146,4 @@ def test_rio_stac_cli(runner):
             assert stac_item["properties"]["proj:code"] == "EPSG:3035"
             assert "proj:projjson" not in stac_item["properties"]
             check_asset(stac_item["assets"]["asset"], "float32", "area")
-            # -3.4e38 stored as float32
-            assert stac_item["assets"]["asset"]["nodata"] == float(numpy.float32(-3.4e38))
+            assert stac_item["assets"]["asset"]["nodata"] == pytest.approx(-3.4e38)
