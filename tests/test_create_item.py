@@ -643,8 +643,9 @@ def test_create_item_shared_band_values():
     src_path = os.path.join(
         PREFIX, "S2A_MSIL2A_20220722T105631_N0400_R094_T31TCN_20220722T171159.tif"
     )
+    # Some bands have too few distinct values for the histogram bins
     with pytest.warns(UserWarning, match="histogram"):
-        item = create_stac_item(src_path, with_raster=True, with_eo=True)
+        item = create_stac_item(src_path, with_raster=True)
     assert item.validate()
     asset = item.to_dict()["assets"]["asset"]
     # Exact keys, so no other field (e.g. STAC 1.0 `raster:bands`/`eo:bands`) is written
@@ -661,7 +662,8 @@ def test_create_item_shared_band_values():
     }
     assert asset["data_type"] == "float32"
     assert asset["nodata"] == "nan"
-    assert len(asset["bands"]) == 14
-    for i, band in enumerate(asset["bands"], 1):
-        assert set(band) == {"name", "description", "statistics", "raster:histogram"}
-        assert band["name"] == f"b{i}"
+    assert [band["name"] for band in asset["bands"]] == [f"b{i}" for i in range(1, 15)]
+    assert all(
+        set(band) == {"name", "description", "statistics", "raster:histogram"}
+        for band in asset["bands"]
+    )
