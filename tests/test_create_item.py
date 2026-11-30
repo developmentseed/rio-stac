@@ -347,6 +347,25 @@ def test_create_item_extensions_unique():
     assert extensions == [raster]
 
 
+def test_create_item_old_extensions():
+    """Warn for user projection, raster or eo extensions that aren't v2.x."""
+    src_path = os.path.join(PREFIX, "dataset_cog.tif")
+    old = "https://stac-extensions.github.io/raster/v1.1.0/schema.json"
+    with pytest.warns(UserWarning, match="is not v2.x"):
+        create_stac_item(src_path, input_datetime=input_date, extensions=[old])
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        create_stac_item(
+            src_path,
+            input_datetime=input_date,
+            extensions=[
+                "https://stac-extensions.github.io/projection/v2.0.0/schema.json",
+                "https://stac-extensions.github.io/file/v1.0.0/schema.json",
+            ],
+        )
+
+
 def test_create_item_properties_not_modified():
     """The user's properties dict is not modified."""
     src_path = os.path.join(PREFIX, "dataset_cog.tif")

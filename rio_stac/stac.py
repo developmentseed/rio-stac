@@ -3,6 +3,7 @@
 import datetime
 import math
 import os
+import re
 import warnings
 from contextlib import ExitStack
 from typing import Dict, List, Optional, Sequence, Tuple, Union
@@ -376,6 +377,18 @@ def _get_extensions(objects: List[Dict]) -> List[str]:
     ]
 
 
+def _warn_old_extensions(extensions: List[str]) -> None:
+    """Warn for projection, raster or eo extension URLs that aren't v2.x, as rio-stac writes v2 fields."""
+    for url in extensions:
+        match = re.match(
+            r"https://stac-extensions\.github\.io/(projection|raster|eo)/v(\d+)\.", url
+        )
+        if match and match.group(2) != "2":
+            warnings.warn(
+                f"{url} is not v2.x, but rio-stac writes {match.group(1)} v2 fields."
+            )
+
+
 def get_media_type(
     src_dst: Union[DatasetReader, DatasetWriter, WarpedVRT, MemoryFile],
 ) -> Optional[pystac.MediaType]:
@@ -468,6 +481,7 @@ def create_stac_item(
     """
     properties = dict(properties or {})
     extensions = list(extensions or [])
+    _warn_old_extensions(extensions)
     asset_roles = asset_roles or []
 
     with ExitStack() as ctx:
@@ -564,7 +578,6 @@ def create_stac_item(
 
     # if we add a collection we MUST add a link
     if collection:
-        # TODO: Error if collection but no collection_url?
         item.add_link(
             pystac.Link(
                 pystac.RelType.COLLECTION,
@@ -584,7 +597,7 @@ def create_stac_item(
             asset=pystac.Asset(
                 href=asset_href or dataset.name,
                 media_type=media_type,
-                # TODO: pystac will (hopefully soon) release Asset.bands
+                # pystac will (hopefully soon) release Asset.bands
                 extra_fields=band_fields,
                 roles=asset_roles,
             ),
