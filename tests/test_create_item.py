@@ -606,7 +606,7 @@ def test_create_item_assets_no_band_extensions():
 
 
 def test_create_item_eo_properties():
-    """The eo extension is declared for eo:* properties passed by the user."""
+    """Extensions are declared for the fields passed by the user."""
     src_path = os.path.join(PREFIX, "dataset_cog.tif")
     item = create_stac_item(src_path, properties={"eo:snow_cover": 10}, with_eo=True)
     assert item.validate()
@@ -614,9 +614,15 @@ def test_create_item_eo_properties():
         "https://stac-extensions.github.io/eo/v2.0.0/schema.json",
     ]
 
-    # without `with_eo`, rio-stac doesn't declare it (pass it in `extensions`)
-    item = create_stac_item(src_path, properties={"eo:snow_cover": 10})
-    assert item.to_dict()["stac_extensions"] == []
+    # the extensions are declared from the fields, not the flags
+    item = create_stac_item(
+        src_path, properties={"eo:snow_cover": 10, "proj:code": "EPSG:32621"}
+    )
+    assert item.validate()
+    assert item.to_dict()["stac_extensions"] == [
+        "https://stac-extensions.github.io/projection/v2.1.0/schema.json",
+        "https://stac-extensions.github.io/eo/v2.0.0/schema.json",
+    ]
 
 
 def test_create_item_shared_band_values():

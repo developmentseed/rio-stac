@@ -73,26 +73,26 @@ def _cb_key_val(ctx, param, value):
 @click.option(
     "--with-proj/--without-proj",
     default=True,
-    help="Add the 'projection' extension and properties.",
+    help="Add the 'proj:*' item properties.",
     show_default=True,
 )
 @click.option(
     "--with-raster/--without-raster",
     default=True,
-    help="Add the 'raster' extension and properties.",
+    help="Add the 'raster:*' band fields.",
     show_default=True,
 )
 @click.option(
     "--with-eo/--without-eo",
     default=True,
-    help="Add the 'eo' extension and properties.",
+    help="Add the 'eo:*' band fields and item properties.",
     show_default=True,
 )
 @click.option(
     "--max-raster-size",
     type=int,
     default=1024,
-    help="Limit array size from which to get the raster statistics.",
+    help="Limit array size from which to get the band statistics and histograms.",
     show_default=True,
 )
 @click.option(

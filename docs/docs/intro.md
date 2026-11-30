@@ -26,15 +26,15 @@ Options:
   --asset-href TEXT               Overwrite asset href.
   --asset-mediatype [COG|FLATGEOBUF|GEOJSON|GEOPACKAGE|GEOTIFF|HDF|HDF5|HTML|JPEG|JPEG2000|JSON|OCTET_STREAM|PNG|TEXT|TIFF|KML|XML|PDF|ZIP|NETCDF|COPC|VND_PMTILES|VND_APACHE_PARQUET|VND_ZARR|PARQUET|ZARR|auto]
                                   Asset media-type.
-  --with-proj / --without-proj    Add the 'projection' extension and
-                                  properties.  [default: with-proj]
+  --with-proj / --without-proj    Add the 'proj:*' item properties.  [default:
+                                  with-proj]
   --with-raster / --without-raster
-                                  Add the 'raster' extension and properties.
-                                  [default: with-raster]
-  --with-eo / --without-eo        Add the 'eo' extension and properties.
-                                  [default: with-eo]
-  --max-raster-size INTEGER       Limit array size from which to get the
-                                  raster statistics.  [default: 1024]
+                                  Add the 'raster:*' band fields.  [default:
+                                  with-raster]
+  --with-eo / --without-eo        Add the 'eo:*' band fields and item
+                                  properties.  [default: with-eo]
+  --max-raster-size INTEGER       Limit array size from which to get the band
+                                  statistics and histograms.  [default: 1024]
   --densify-geom INTEGER          Densifies the number of points on each edges
                                   of the polygon geometry to account for non-
                                   linear transformation.

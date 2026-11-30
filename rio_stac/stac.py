@@ -340,10 +340,11 @@ def get_raster_info(
     return bands
 
 
-def _get_band_extensions(objects: List[Dict]) -> List[str]:
-    """Get the raster and eo extension URLs for the `raster:*` and `eo:*` fields in assets or properties.
+def _get_extensions(objects: List[Dict]) -> List[str]:
+    """Get the projection, raster and eo extension URLs for their fields in item properties or assets.
 
-    To be valid, an extension is declared only when one of its fields is written.
+    To be valid, an extension is declared only when one of its fields is written, whether rio-stac or the
+    user (in `properties` or `assets`) wrote it.
 
     """
     keys = {
@@ -359,8 +360,12 @@ def _get_band_extensions(objects: List[Dict]) -> List[str]:
 
     return [
         _extension_url(name, version)
-        for name, version in [("raster", RASTER_EXT_VERSION), ("eo", EO_EXT_VERSION)]
-        if any(key.startswith(f"{name}:") for key in keys)
+        for name, prefix, version in [
+            ("projection", "proj", PROJECTION_EXT_VERSION),
+            ("raster", "raster", RASTER_EXT_VERSION),
+            ("eo", "eo", EO_EXT_VERSION),
+        ]
+        if any(key.startswith(f"{prefix}:") for key in keys)
     ]
 
 
@@ -440,12 +445,15 @@ def create_stac_item(
         asset_roles (list of str, optional): list of str | list of asset's roles.
         asset_media_type (str or pystac.MediaType, optional): asset's media type.
         asset_href (str, optional): asset's URI (default to input path).
-        with_proj (bool): Add the `projection` extension and properties (default to False).
-        with_raster (bool): Add the `raster` extension and properties (default to False).
-        with_eo (bool): Add the `eo` extension and properties (default to False).
-        raster_max_size (int): Limit array size from which to get the raster statistics. Defaults to 1024.
+        with_proj (bool): Add the `proj:*` item properties (default to False).
+        with_raster (bool): Add the `raster:*` band fields (default to False).
+        with_eo (bool): Add the `eo:*` band fields and item properties (default to False).
+        raster_max_size (int): Limit array size from which to get the band statistics and histograms. Defaults to 1024.
         geom_densify_pts (int): Number of points to add to each edge to account for nonlinear edges transformation (Note: GDAL uses 21).
         geom_precision (int): If >= 0, geometry coordinates will be rounded to this number of decimal.
+        geographic_crs (rasterio.crs.CRS): CRS of the item geometry and bbox. Defaults to EPSG:4326, which STAC requires.
+        histogram_bins (int, str or sequence): `bins` of `numpy.histogram` for the `raster:histogram`. Defaults to 10.
+        histogram_range (tuple of float, optional): `range` of `numpy.histogram` for the `raster:histogram`.
 
     Returns:
         pystac.Item: valid STAC Item.
@@ -502,8 +510,6 @@ def create_stac_item(
 
         # add projection properties
         if with_proj:
-            extensions.append(_extension_url("projection", PROJECTION_EXT_VERSION))
-
             properties.update(
                 {
                     f"proj:{name}": value
@@ -534,7 +540,7 @@ def create_stac_item(
         asset_fields = (
             [asset.extra_fields for asset in assets.values()] if assets else [band_fields]
         )
-        extensions += _get_band_extensions([*asset_fields, properties if with_eo else {}])
+        extensions += _get_extensions([properties, *asset_fields])
 
     # item
     item = pystac.Item(
