@@ -1,7 +1,7 @@
 
 `rio-stac` can be used either from the command line as a rasterio plugin (`rio stac`) or from your own script.
 
-For more information about the `Item` specification, please see https://github.com/radiantearth/stac-spec/blob/master/item-spec/item-spec.md
+For more information about the `Item` specification, please see https://github.com/radiantearth/stac-spec/blob/v1.1.0/item-spec/item-spec.md
 
 `rio-stac` follows the [STAC best practices](https://github.com/radiantearth/stac-spec/blob/v1.1.0/best-practices.md).
 
@@ -60,7 +60,7 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
 
 - **extension** (-e, --extension)
 
-    STAC Item can have [extensions](https://github.com/radiantearth/stac-spec/tree/master/extensions) which indicates that the item has additional properies (e.g proj information). This option can be set multiple times.
+    STAC Item can have [extensions](https://github.com/radiantearth/stac-spec/tree/v1.1.0/extensions) which indicates that the item has additional properties (e.g projection information). This option can be set multiple times.
 
     You can pass the extension option multiple times: `-e extension1 -e extension2`.
 
@@ -87,7 +87,7 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
 
 - **raster extension** (--with-raster / --without-raster)
 
-    By default the `raster` extension (v2.0.0) and properties will be added to the item.
+    By default the `raster` extension (v2.0.0) and properties will be added to the item. An asset with only 1 band will have its band props directly on the asset. With many bands, values shared by all bands (except for some band-specific props) will be lifted up to the asset.
 
     link: https://github.com/stac-extensions/raster
 
@@ -115,7 +115,7 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
 
 - **eo extension** (--with-eo / --without-eo)
 
-    By default the `eo` properties will be added to the item, and the `eo` extension (v2.0.0) is declared when one is written. The `eo:cloud_cover` value will be fetched from [GDAL Raster data model](https://gdal.org/en/stable/user/raster_data_model.html) metadata.
+    By default the `eo` properties will be added to the item, and the `eo` extension (v2.0.0) is declared when any eo prop is written. The `eo:cloud_cover` value will be fetched from [GDAL Raster data model](https://gdal.org/en/stable/user/raster_data_model.html) metadata.
 
     link: https://github.com/stac-extensions/eo/
 
