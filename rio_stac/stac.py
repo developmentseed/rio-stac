@@ -151,12 +151,11 @@ def get_projection_info(
 
 def get_core_asset_bands_info(
     src_dst: Union[DatasetReader, DatasetWriter, WarpedVRT, MemoryFile],
-    pixels: numpy.ma.MaskedArray,
 ) -> List[Dict]:
-    """Get the STAC 1.1 core fields of each band.
+    """Get the STAC 1.1 core fields of each band, except `statistics` (see `get_statistics_info`).
 
     `name` is the band index (e.g. `b1`), `description` the GDAL band description, and `data_type`,
-    `nodata`, `unit` and `statistics` (from `pixels`, the output of `read_bands`) the band values.
+    `nodata` and `unit` the band values.
 
     see: https://github.com/radiantearth/stac-spec/blob/v1.1.0/commons/common-metadata.md#bands
 
@@ -179,12 +178,18 @@ def get_core_asset_bands_info(
         if unit:
             value["unit"] = unit
 
-        # GDAL bands are 1-indexed
-        value["statistics"] = _get_statistics(pixels[band - 1])
-
         bands.append(value)
 
     return bands
+
+
+def get_statistics_info(pixels: numpy.ma.MaskedArray) -> List[Dict]:
+    """Get the STAC 1.1 core `statistics` of each band, from `pixels` (the output of `read_bands`).
+
+    see: https://github.com/radiantearth/stac-spec/blob/v1.1.0/commons/common-metadata.md#statistics-object
+
+    """
+    return [{"statistics": _get_statistics(band)} for band in pixels]
 
 
 def get_eo_info(
@@ -434,6 +439,7 @@ def create_stac_item(
     with_proj: bool = False,
     with_raster: bool = False,
     with_eo: bool = False,
+    with_statistics: bool = True,
     raster_max_size: int = 1024,
     geom_densify_pts: int = 0,
     geom_precision: int = -1,
@@ -459,6 +465,7 @@ def create_stac_item(
         with_proj (bool): Add the `proj:*` item properties (default to False).
         with_raster (bool): Add the `raster:*` band fields (default to False).
         with_eo (bool): Add the `eo:*` band fields and item properties (default to False).
+        with_statistics (bool): Add the band `statistics`, which reads the pixels (default to True).
         raster_max_size (int): Limit array size from which to get the band statistics and histograms. Defaults to 1024.
         geom_densify_pts (int): Number of points to add to each edge to account for nonlinear edges transformation (Note: GDAL uses 21).
         geom_precision (int): If >= 0, geometry coordinates will be rounded to this number of decimal.
@@ -537,19 +544,28 @@ def create_stac_item(
         # Band fields are only written on the asset rio-stac creates. User input parameter `assets` are written as-is.
         band_fields = {}
         if not assets:
-            # Read the pixels once, for the core statistics and the raster histograms
-            pixels = read_bands(dataset, raster_max_size)
-            band_fields = merge_and_deduplicate_asset_band_fields(
-                get_core_asset_bands_info(dataset, pixels),
-                get_eo_info(src_dst) if with_eo else [],
-                get_raster_info(
-                    dataset,
-                    pixels,
-                    histogram_bins=histogram_bins,
-                    histogram_range=histogram_range,
+            statistics_info: List[Dict] = []
+            raster_info: List[Dict] = []
+            if with_statistics or with_raster:
+                # Read the pixels once, for the core statistics and the raster histograms
+                pixels = read_bands(dataset, raster_max_size)
+                statistics_info = get_statistics_info(pixels) if with_statistics else []
+                raster_info = (
+                    get_raster_info(
+                        dataset,
+                        pixels,
+                        histogram_bins=histogram_bins,
+                        histogram_range=histogram_range,
+                    )
+                    if with_raster
+                    else []
                 )
-                if with_raster
-                else [],
+
+            band_fields = merge_and_deduplicate_asset_band_fields(
+                get_core_asset_bands_info(dataset),
+                statistics_info,
+                get_eo_info(src_dst) if with_eo else [],
+                raster_info,
             )
         user_asset_fields = [asset.extra_fields for asset in (assets or {}).values()]
         extensions += _get_extensions([properties, band_fields, *user_asset_fields])

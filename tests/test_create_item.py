@@ -14,7 +14,7 @@ from rasterio.vrt import WarpedVRT
 
 from rio_stac.stac import (
     create_stac_item,
-    get_core_asset_bands_info,
+    get_statistics_info,
     merge_and_deduplicate_asset_band_fields,
     read_bands,
 )
@@ -490,7 +490,7 @@ def test_stats_with_nan_missing_nodata():
         arr = src.read(masked=True)
         assert numpy.isnan(arr.max().item())
 
-        info = get_core_asset_bands_info(src, read_bands(src))
+        info = get_statistics_info(read_bands(src))
         assert info[0]["statistics"]["minimum"] > 0
         assert info[0]["statistics"]["maximum"] > 0
 
@@ -583,6 +583,23 @@ def test_create_item_core_band_fields():
     asset = item.to_dict()["assets"]["asset"]
     assert asset["data_type"] == "uint8"
     assert [set(band) for band in asset["bands"]] == [{"name", "statistics"}] * 3
+
+
+def test_create_item_without_statistics():
+    """`with_statistics=False` writes the other band fields, without `statistics`."""
+    src_path = os.path.join(PREFIX, "dataset_cog.tif")
+    item = create_stac_item(src_path, with_statistics=False)
+    assert item.validate()
+    asset = item.to_dict()["assets"]["asset"]
+    assert asset["data_type"] == "uint16"
+    assert "statistics" not in asset
+
+    # the raster histogram is independent of the statistics
+    item = create_stac_item(src_path, with_statistics=False, with_raster=True)
+    assert item.validate()
+    asset = item.to_dict()["assets"]["asset"]
+    assert "statistics" not in asset
+    assert "raster:histogram" in asset
 
 
 def test_create_item_user_assets():

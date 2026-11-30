@@ -33,6 +33,9 @@ Options:
                                   with-raster]
   --with-eo / --without-eo        Add the 'eo:*' band fields and item
                                   properties.  [default: with-eo]
+  --with-statistics / --without-statistics
+                                  Add the band 'statistics', which reads the
+                                  pixels.  [default: with-statistics]
   --max-raster-size INTEGER       Limit array size from which to get the band
                                   statistics and histograms.  [default: 1024]
   --densify-geom INTEGER          Densifies the number of points on each edges
