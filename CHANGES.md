@@ -2,6 +2,10 @@
 
 * **breaking**: update the `projection` extension to `v2.1.0` (was `v1.1.0`). `proj:epsg` (e.g. `32621`) becomes `proj:code` (e.g. `"EPSG:32621"`, or another authority such as `"ESRI:54009"`, or `null` when there is no authority code), and `proj:bbox`/`proj:geometry` are omitted when the CRS is WGS84. `get_projection_info` returns `code` instead of `epsg`.
 
+## Unreleased
+
+* fix the histogram `count` to be the number of buckets (was the number of bin edges. One more.)
+
 ## 0.12.0 (2025-09-17)
 
 * remove python 3.9 support
