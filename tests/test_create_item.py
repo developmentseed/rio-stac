@@ -531,19 +531,24 @@ def test_create_item_core_band_fields():
     src_path = os.path.join(PREFIX, "dataset_description.tif")
     item = create_stac_item(src_path)
     assert item.validate()
-    assert item.to_dict()["stac_extensions"] == []
-    asset = item.to_dict()["assets"]["asset"]
+    item_dict = item.to_dict()
+    assert item_dict["stac_extensions"] == []
+    asset = item_dict["assets"]["asset"]
     assert asset["description"] == "b1"
     assert asset["data_type"] == "uint16"
     assert asset["statistics"]["minimum"] == 1
     assert asset["statistics"]["maximum"] == 7872
 
+    # The file has a cloud cover (in its sidecar) and RGB color interpretations, but no eo:* field is
+    # written without `with_eo`
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="FALSE"):
         src_path = os.path.join(PREFIX, "dataset_cloud_date_metadata.tif")
         item = create_stac_item(src_path)
     assert item.validate()
-    assert item.to_dict()["stac_extensions"] == []
-    asset = item.to_dict()["assets"]["asset"]
+    item_dict = item.to_dict()
+    assert item_dict["stac_extensions"] == []
+    assert "eo:cloud_cover" not in item_dict["properties"]
+    asset = item_dict["assets"]["asset"]
     assert asset["data_type"] == "uint8"
     assert [set(band) for band in asset["bands"]] == [{"name", "statistics"}] * 3
 
