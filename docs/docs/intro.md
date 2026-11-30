@@ -290,6 +290,9 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
     "asset": {
       "href": "/Users/vincentsarago/Dev/DevSeed/rio-stac/tests/fixtures/dataset_cog.tif",
       "data_type": "uint16",
+      "raster:scale": 1.0,
+      "raster:offset": 0.0,
+      "raster:sampling": "point",
       "statistics": {
         "mean": 2107.524612053134,
         "minimum": 1,
@@ -297,9 +300,6 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
         "stddev": 2271.006553785732,
         "valid_percent": 0.00009564764936336924
       },
-      "raster:scale": 1.0,
-      "raster:offset": 0.0,
-      "raster:sampling": "point",
       "raster:histogram": {
         "count": 11,
         "min": 1.0,
@@ -413,6 +413,7 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
       "bands": [
         {
           "name": "b1",
+          "eo:common_name": "red",
           "statistics": {
             "mean": 65.4388,
             "minimum": 0,
@@ -420,7 +421,6 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
             "stddev": 47.33717201692556,
             "valid_percent": 0.04
           },
-          "eo:common_name": "red",
           "raster:histogram": {
             "count": 11,
             "min": 0.0,
@@ -441,6 +441,7 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
         },
         {
           "name": "b2",
+          "eo:common_name": "green",
           "statistics": {
             "mean": 91.0308,
             "minimum": 0,
@@ -448,7 +449,6 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
             "stddev": 62.43964326739864,
             "valid_percent": 0.04
           },
-          "eo:common_name": "green",
           "raster:histogram": {
             "count": 11,
             "min": 0.0,
@@ -469,6 +469,7 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
         },
         {
           "name": "b3",
+          "eo:common_name": "blue",
           "statistics": {
             "mean": 27.568,
             "minimum": 0,
@@ -476,7 +477,6 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
             "stddev": 24.540362181516393,
             "valid_percent": 0.04
           },
-          "eo:common_name": "blue",
           "raster:histogram": {
             "count": 11,
             "min": 0.0,

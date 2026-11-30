@@ -14,9 +14,8 @@ from rasterio.vrt import WarpedVRT
 
 from rio_stac.stac import (
     create_stac_item,
-    get_statistics_info,
+    get_pixel_info,
     merge_and_deduplicate_asset_band_fields,
-    read_bands,
 )
 
 from .conftest import requires_hdf4, requires_hdf5
@@ -490,7 +489,7 @@ def test_stats_with_nan_missing_nodata():
         arr = src.read(masked=True)
         assert numpy.isnan(arr.max().item())
 
-        info = get_statistics_info(read_bands(src))
+        info = get_pixel_info(src)
         assert info[0]["statistics"]["minimum"] > 0
         assert info[0]["statistics"]["maximum"] > 0
 

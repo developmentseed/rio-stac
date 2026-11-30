@@ -6,7 +6,7 @@ import os
 import re
 import warnings
 from contextlib import ExitStack
-from typing import Dict, List, Optional, Sequence, Tuple, Union
+from typing import Dict, Iterator, List, Optional, Sequence, Tuple, Union
 
 import numpy
 import pystac
@@ -152,7 +152,7 @@ def get_projection_info(
 def get_core_asset_bands_info(
     src_dst: Union[DatasetReader, DatasetWriter, WarpedVRT, MemoryFile],
 ) -> List[Dict]:
-    """Get the STAC 1.1 core fields of each band, except `statistics` (see `get_statistics_info`).
+    """Get the STAC 1.1 core fields of each band, except `statistics` (see `get_pixel_info`).
 
     `name` is the band index (e.g. `b1`), `description` the GDAL band description, and `data_type`,
     `nodata` and `unit` the band values.
@@ -181,15 +181,6 @@ def get_core_asset_bands_info(
         bands.append(value)
 
     return bands
-
-
-def get_statistics_info(pixels: numpy.ma.MaskedArray) -> List[Dict]:
-    """Get the STAC 1.1 core `statistics` of each band, from `pixels` (the output of `read_bands`).
-
-    see: https://github.com/radiantearth/stac-spec/blob/v1.1.0/commons/common-metadata.md#statistics-object
-
-    """
-    return [{"statistics": _get_statistics(band)} for band in pixels]
 
 
 def get_eo_info(
@@ -253,8 +244,8 @@ def merge_and_deduplicate_asset_band_fields(*band_lists: List[Dict]) -> Dict:
 def read_bands(
     src_dst: Union[DatasetReader, DatasetWriter, WarpedVRT, MemoryFile],
     max_size: int = 1024,
-) -> numpy.ma.MaskedArray:
-    """Read all bands in one call, decimated so the longest side is at most `max_size`, with nan/inf masked."""
+) -> Iterator[numpy.ma.MaskedArray]:
+    """Read each band, one at a time, decimated so the longest side is at most `max_size`, with nan/inf masked."""
     height = src_dst.height
     width = src_dst.width
     if max_size and max(width, height) > max_size:
@@ -266,12 +257,9 @@ def read_bands(
             height = math.ceil(max_size * ratio)
             width = max_size
 
-    # e.g. an HDF/netCDF container with only subdatasets
-    if not src_dst.count:
-        return numpy.ma.empty((0, height, width))
-
-    pixels = src_dst.read(out_shape=(src_dst.count, height, width), masked=True)
-    return numpy.ma.fix_invalid(pixels, copy=False)
+    for band in src_dst.indexes:
+        pixels = src_dst.read(indexes=band, out_shape=(height, width), masked=True)
+        yield numpy.ma.fix_invalid(pixels, copy=False)
 
 
 def _get_statistics(arr: numpy.ma.MaskedArray) -> Dict:
@@ -315,13 +303,44 @@ def _get_histogram(
     }
 
 
-def get_raster_info(
+def get_pixel_info(
     src_dst: Union[DatasetReader, DatasetWriter, WarpedVRT, MemoryFile],
-    pixels: numpy.ma.MaskedArray,
+    with_statistics: bool = True,
+    with_histogram: bool = False,
+    max_size: int = 1024,
     histogram_bins: Union[int, str, Sequence] = 10,
     histogram_range: Optional[Tuple[float, float]] = None,
 ) -> List[Dict]:
-    """Get the raster v2.0.0 fields of each band.
+    """Read each band once, for its STAC 1.1 core `statistics` and/or raster v2.0.0 `raster:histogram`.
+
+    see:
+    - https://github.com/radiantearth/stac-spec/blob/v1.1.0/commons/common-metadata.md#statistics-object
+    - https://github.com/stac-extensions/raster/tree/v2.0.0
+
+    """
+    if not (with_statistics or with_histogram):
+        return []
+
+    bands = []
+    for pixels in read_bands(src_dst, max_size):
+        value: Dict = {}
+        if with_statistics:
+            value["statistics"] = _get_statistics(pixels)
+
+        if with_histogram:
+            value["raster:histogram"] = _get_histogram(
+                pixels, bins=histogram_bins, range=histogram_range
+            )
+
+        bands.append(value)
+
+    return bands
+
+
+def get_raster_info(
+    src_dst: Union[DatasetReader, DatasetWriter, WarpedVRT, MemoryFile],
+) -> List[Dict]:
+    """Get the raster v2.0.0 fields of each band, except `raster:histogram` (see `get_pixel_info`).
 
     see: https://github.com/stac-extensions/raster/tree/v2.0.0
 
@@ -330,15 +349,11 @@ def get_raster_info(
 
     # Missing `bits_per_sample` and `spatial_resolution`
     bands = []
-    for band, scale, offset in zip(src_dst.indexes, src_dst.scales, src_dst.offsets):
+    for scale, offset in zip(src_dst.scales, src_dst.offsets):
         value: Dict = {"raster:scale": scale, "raster:offset": offset}
         if area_or_point:
             value["raster:sampling"] = area_or_point
 
-        # GDAL bands are 1-indexed
-        value["raster:histogram"] = _get_histogram(
-            pixels[band - 1], bins=histogram_bins, range=histogram_range
-        )
         bands.append(value)
 
     return bands
@@ -544,28 +559,18 @@ def create_stac_item(
         # Band fields are only written on the asset rio-stac creates. User input parameter `assets` are written as-is.
         band_fields = {}
         if not assets:
-            statistics_info: List[Dict] = []
-            raster_info: List[Dict] = []
-            if with_statistics or with_raster:
-                # Read the pixels once, for the core statistics and the raster histograms
-                pixels = read_bands(dataset, raster_max_size)
-                statistics_info = get_statistics_info(pixels) if with_statistics else []
-                raster_info = (
-                    get_raster_info(
-                        dataset,
-                        pixels,
-                        histogram_bins=histogram_bins,
-                        histogram_range=histogram_range,
-                    )
-                    if with_raster
-                    else []
-                )
-
             band_fields = merge_and_deduplicate_asset_band_fields(
                 get_core_asset_bands_info(dataset),
-                statistics_info,
                 get_eo_info(src_dst) if with_eo else [],
-                raster_info,
+                get_raster_info(dataset) if with_raster else [],
+                get_pixel_info(
+                    dataset,
+                    with_statistics=with_statistics,
+                    with_histogram=with_raster,
+                    max_size=raster_max_size,
+                    histogram_bins=histogram_bins,
+                    histogram_range=histogram_range,
+                ),
             )
         user_asset_fields = [asset.extra_fields for asset in (assets or {}).values()]
         extensions += _get_extensions([properties, band_fields, *user_asset_fields])
