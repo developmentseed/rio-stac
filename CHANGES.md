@@ -1,4 +1,8 @@
 
+## Unreleased
+
+* fix the histogram `count` to be the number of buckets (was the number of bin edges. One more.)
+
 ## 0.12.0 (2025-09-17)
 
 * remove python 3.9 support
