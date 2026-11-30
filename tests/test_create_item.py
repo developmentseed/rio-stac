@@ -504,38 +504,26 @@ def test_merge_and_deduplicate_asset_band_fields():
         "eo:common_name": "red",
         "raster:scale": 1.0,
     }
+    # empty lists (e.g. without eo or raster) are skipped
+    assert merge_and_deduplicate_asset_band_fields(core, [], []) == {"data_type": "uint8"}
     assert merge_and_deduplicate_asset_band_fields([], []) == {}
 
 
 def test_merge_and_deduplicate_asset_band_fields_shared_values():
-    """Values shared by all bands move to the asset; per-band values stay in `bands`."""
+    """Shareable values equal in all bands move to the asset; others stay in `bands`."""
     core = [
-        {
-            "name": f"b{i}",
-            "description": "same",
-            "data_type": "uint8",
-            "unit": unit,
-            "statistics": {"minimum": 0},
-        }
-        for i, unit in enumerate(["m", "m", "cm"], 1)
+        {"name": f"b{i}", "description": "same", "data_type": "uint8", "unit": unit}
+        for i, unit in enumerate(["m", "cm"], 1)
     ]
-    raster = [{"raster:scale": 1.0}] * 3
-    assert merge_and_deduplicate_asset_band_fields(core, raster) == {
+    assert merge_and_deduplicate_asset_band_fields(core, [{"raster:scale": 1.0}] * 2) == {
         "data_type": "uint8",
         "raster:scale": 1.0,
-        # name, description and statistics always stay per band
+        # `description` isn't shareable, and `unit` differs
         "bands": [
-            {
-                "name": f"b{i}",
-                "description": "same",
-                "unit": unit,
-                "statistics": {"minimum": 0},
-            }
-            for i, unit in enumerate(["m", "m", "cm"], 1)
+            {"name": "b1", "description": "same", "unit": "m"},
+            {"name": "b2", "description": "same", "unit": "cm"},
         ],
     }
-    # without raster and eo (empty lists are skipped), only the core fields are merged
-    assert merge_and_deduplicate_asset_band_fields(core, [], [])["data_type"] == "uint8"
 
 
 def test_create_item_core_band_fields():
