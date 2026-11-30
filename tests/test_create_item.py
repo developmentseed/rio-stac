@@ -12,7 +12,11 @@ import pytest
 import rasterio
 from rasterio.vrt import WarpedVRT
 
-from rio_stac.stac import create_stac_item, get_raster_info, merge_band_fields
+from rio_stac.stac import (
+    create_stac_item,
+    get_core_asset_bands_info,
+    merge_and_deduplicate_asset_band_fields,
+)
 
 from .conftest import requires_hdf4, requires_hdf5
 
@@ -322,11 +326,10 @@ def test_create_item_eo():
     ]
     assert item_dict["properties"]["eo:cloud_cover"] == 2
     # eo:common_name from the RGB color interpretation
-    assert item_dict["assets"]["asset"]["bands"] == [
-        {"name": "b1", "eo:common_name": "red"},
-        {"name": "b2", "eo:common_name": "green"},
-        {"name": "b3", "eo:common_name": "blue"},
-    ]
+    assert [
+        (band["name"], band["eo:common_name"])
+        for band in item_dict["assets"]["asset"]["bands"]
+    ] == [("b1", "red"), ("b2", "green"), ("b3", "blue")]
 
 
 def test_create_item_extensions_unique():
@@ -470,13 +473,13 @@ def test_stats_with_nan_missing_nodata():
         arr = src.read(masked=True)
         assert numpy.isnan(arr.max().item())
 
-        info = get_raster_info(src)
+        info = get_core_asset_bands_info(src)
         assert info[0]["statistics"]["minimum"] > 0
         assert info[0]["statistics"]["maximum"] > 0
 
 
-def test_merge_band_fields():
-    """raster and eo band metadata is merged into STAC 1.1 `bands`."""
+def test_merge_and_deduplicate_asset_band_fields():
+    """Core, eo and raster band metadata is merged into STAC 1.1 `bands`."""
     raster = [
         {
             "data_type": "uint8",
@@ -489,10 +492,12 @@ def test_merge_band_fields():
             "raster:histogram": {"count": 10},
         }
     ]
-    eo = [{"name": "b1", "description": "red"}]
+    names = [{"name": "b1", "description": "red band"}]
+    eo = [{"eo:common_name": "red"}]
     # A single band is written directly on the asset, without `name`
-    assert merge_band_fields(raster, eo) == {
-        "description": "red",
+    assert merge_and_deduplicate_asset_band_fields(names, eo, raster) == {
+        "description": "red band",
+        "eo:common_name": "red",
         "data_type": "uint8",
         "raster:scale": 1.0,
         "raster:offset": 0.0,
@@ -502,10 +507,10 @@ def test_merge_band_fields():
         "statistics": {"minimum": 0},
         "raster:histogram": {"count": 10},
     }
-    assert merge_band_fields([], []) == {}
+    assert merge_and_deduplicate_asset_band_fields([], []) == {}
 
 
-def test_merge_band_fields_shared_values():
+def test_merge_and_deduplicate_asset_band_fields_shared_values():
     """Values shared by all bands move to the asset; per-band values stay in `bands`."""
     raster = [
         {
@@ -516,8 +521,8 @@ def test_merge_band_fields_shared_values():
         }
         for unit in ["m", "m", "cm"]
     ]
-    eo = [{"name": f"b{i}", "description": "same"} for i in range(1, 4)]
-    assert merge_band_fields(raster, eo) == {
+    names = [{"name": f"b{i}", "description": "same"} for i in range(1, 4)]
+    assert merge_and_deduplicate_asset_band_fields(names, raster) == {
         "data_type": "uint8",
         "raster:scale": 1.0,
         "bands": [
@@ -542,11 +547,29 @@ def test_merge_band_fields_shared_values():
             },
         ],
     }
-    # raster only: bands are named b1, b2
-    assert [band["name"] for band in merge_band_fields(raster[:2], [])["bands"]] == [
-        "b1",
-        "b2",
-    ]
+    # without raster and eo (empty lists are skipped), bands have their core fields
+    assert merge_and_deduplicate_asset_band_fields(names, [], []) == {"bands": names}
+
+
+def test_create_item_core_band_fields():
+    """Core band fields are written without the raster or eo flags."""
+    src_path = os.path.join(PREFIX, "dataset_description.tif")
+    item = create_stac_item(src_path, input_datetime=input_date)
+    assert item.validate()
+    assert item.to_dict()["stac_extensions"] == []
+    asset = item.to_dict()["assets"]["asset"]
+    assert asset["description"] == "b1"
+    assert asset["data_type"] == "uint16"
+    assert "statistics" in asset
+
+    with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="FALSE"):
+        src_path = os.path.join(PREFIX, "dataset_cloud_date_metadata.tif")
+        item = create_stac_item(src_path, input_datetime=input_date)
+    assert item.validate()
+    assert item.to_dict()["stac_extensions"] == []
+    asset = item.to_dict()["assets"]["asset"]
+    assert asset["data_type"] == "uint8"
+    assert [set(band) for band in asset["bands"]] == [{"name", "statistics"}] * 3
 
 
 def test_create_item_assets_no_band_extensions():

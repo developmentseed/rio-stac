@@ -154,9 +154,6 @@ To write STAC 1.0 items (`proj:epsg`, `raster:bands`, `eo:bands`), downgrade rio
     "asset": {
       "href": "/Users/vincentsarago/Dev/DevSeed/rio-stac/tests/fixtures/dataset_cog.tif",
       "data_type": "uint16",
-      "raster:scale": 1.0,
-      "raster:offset": 0.0,
-      "raster:sampling": "point",
       "statistics": {
         "mean": 2107.524612053134,
         "minimum": 1,
@@ -164,6 +161,9 @@ To write STAC 1.0 items (`proj:epsg`, `raster:bands`, `eo:bands`), downgrade rio
         "stddev": 2271.006553785732,
         "valid_percent": 0.00009564764936336924
       },
+      "raster:scale": 1.0,
+      "raster:offset": 0.0,
+      "raster:sampling": "point",
       "raster:histogram": {
         "count": 11,
         "min": 1.0,
