@@ -155,12 +155,12 @@ def get_projection_info(
 
 def get_core_asset_bands_info(
     src_dst: Union[DatasetReader, DatasetWriter, WarpedVRT, MemoryFile],
-    max_size: int = 1024,
+    pixels: numpy.ma.MaskedArray,
 ) -> List[Dict]:
     """Get the STAC 1.1 core fields of each band.
 
     `name` is the band index (e.g. `b1`), `description` the GDAL band description, and `data_type`,
-    `nodata`, `unit` and `statistics` the band values.
+    `nodata`, `unit` and `statistics` (from `pixels`, the output of `read_bands`) the band values.
 
     see: https://github.com/radiantearth/stac-spec/blob/v1.1.0/commons/common-metadata.md#bands
 
@@ -183,7 +183,7 @@ def get_core_asset_bands_info(
         if unit:
             value["unit"] = unit
 
-        value["statistics"] = _get_statistics(_read_band(src_dst, band, max_size))
+        value["statistics"] = _get_statistics(pixels[band - 1]) # GDAL bands are 1-indexed
         bands.append(value)
 
     return bands
@@ -248,12 +248,11 @@ def merge_and_deduplicate_asset_band_fields(*band_lists: List[Dict]) -> Dict:
     return {**shared, "bands": bands}
 
 
-def _read_band(
+def read_bands(
     src_dst: Union[DatasetReader, DatasetWriter, WarpedVRT, MemoryFile],
-    band: int,
-    max_size: int,
+    max_size: int = 1024,
 ) -> numpy.ma.MaskedArray:
-    """Read a band, decimated so its longest side is at most `max_size`, with nan/inf values masked."""
+    """Read all bands in one call, decimated so the longest side is at most `max_size`, with nan/inf masked."""
     height = src_dst.height
     width = src_dst.width
     if max_size and max(width, height) > max_size:
@@ -265,8 +264,12 @@ def _read_band(
             height = math.ceil(max_size * ratio)
             width = max_size
 
-    arr = src_dst.read(indexes=band, out_shape=(height, width), masked=True)
-    return numpy.ma.fix_invalid(arr, copy=True)
+    # e.g. an HDF/netCDF container with only subdatasets
+    if not src_dst.count:
+        return numpy.ma.empty((0, height, width))
+
+    pixels = src_dst.read(out_shape=(src_dst.count, height, width), masked=True)
+    return numpy.ma.fix_invalid(pixels, copy=False)
 
 
 def _get_statistics(arr: numpy.ma.MaskedArray) -> Dict:
@@ -312,7 +315,7 @@ def _get_histogram(
 
 def get_raster_info(
     src_dst: Union[DatasetReader, DatasetWriter, WarpedVRT, MemoryFile],
-    max_size: int = 1024,
+    pixels: numpy.ma.MaskedArray,
     histogram_bins: Union[int, str, Sequence] = 10,
     histogram_range: Optional[Tuple[float, float]] = None,
 ) -> List[Dict]:
@@ -331,9 +334,8 @@ def get_raster_info(
             value["raster:sampling"] = area_or_point
 
         value["raster:histogram"] = _get_histogram(
-            _read_band(src_dst, band, max_size),
-            bins=histogram_bins,
-            range=histogram_range,
+            # GDAL bands are 1-indexed
+            pixels[band - 1], bins=histogram_bins, range=histogram_range
         )
         bands.append(value)
 
@@ -525,12 +527,14 @@ def create_stac_item(
         # Band fields are only written on the asset rio-stac creates. User input parameter `assets` are written as-is.
         band_fields = {}
         if not assets:
+            # Read the pixels once, for the core statistics and the raster histograms
+            pixels = read_bands(dataset, raster_max_size)
             band_fields = merge_and_deduplicate_asset_band_fields(
-                get_core_asset_bands_info(dataset, max_size=raster_max_size),
+                get_core_asset_bands_info(dataset, pixels),
                 get_eo_info(src_dst) if with_eo else [],
                 get_raster_info(
                     dataset,
-                    max_size=raster_max_size,
+                    pixels,
                     histogram_bins=histogram_bins,
                     histogram_range=histogram_range,
                 )

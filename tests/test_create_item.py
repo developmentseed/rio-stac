@@ -16,6 +16,7 @@ from rio_stac.stac import (
     create_stac_item,
     get_core_asset_bands_info,
     merge_and_deduplicate_asset_band_fields,
+    read_bands,
 )
 
 from .conftest import requires_hdf4, requires_hdf5
@@ -473,7 +474,7 @@ def test_stats_with_nan_missing_nodata():
         arr = src.read(masked=True)
         assert numpy.isnan(arr.max().item())
 
-        info = get_core_asset_bands_info(src)
+        info = get_core_asset_bands_info(src, read_bands(src))
         assert info[0]["statistics"]["minimum"] > 0
         assert info[0]["statistics"]["maximum"] > 0
 
