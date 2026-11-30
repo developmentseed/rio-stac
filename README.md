@@ -46,11 +46,9 @@ $ pip install rio-stac
 $ pip install git+http://github.com/developmentseed/rio-stac
 ```
 
-### STAC version
+### STAC and extension versions
 
-rio-stac writes STAC 1.1 items (it requires pystac >= 1.12, which writes `"stac_version": "1.1.0"`), with the projection `v2.1.0`, raster `v2.0.0` and eo `v2.0.0` extensions. Band metadata follows the [STAC best practices](https://github.com/radiantearth/stac-spec/blob/v1.1.0/best-practices.md#bands): values shared by all bands are written on the asset, and a single band is written directly on the asset.
-
-To write STAC 1.0 items (`proj:epsg`, `raster:bands`, `eo:bands`), downgrade rio-stac and pystac.
+`rio-stac` writes STAC 1.1.0 items, with the projection `v2.1.0`, raster `v2.0.0` and eo `v2.0.0` extensions. To write STAC 1.0 items or extensions, downgrade rio-stac and pystac.
 
 ### Example
 

@@ -610,7 +610,7 @@ def test_create_item_user_assets():
     ]
 
 
-@pytest.mark.parametrize("key", ["raster:bands", "eo:bands"]) # STAC 1.0 band fields
+@pytest.mark.parametrize("key", ["raster:bands", "eo:bands"])  # STAC 1.0 band fields
 def test_create_item_legacy_band_fields(key):
     """Warn for STAC 1.0 band fields in user `assets`."""
     src_path = os.path.join(PREFIX, "dataset_cog.tif")
