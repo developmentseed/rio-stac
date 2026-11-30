@@ -3,6 +3,7 @@
 import json
 import os
 
+import numpy
 import pystac
 
 from rio_stac.scripts.cli import stac
@@ -145,4 +146,5 @@ def test_rio_stac_cli(runner):
             assert stac_item["properties"]["proj:code"] == "EPSG:3035"
             assert "proj:projjson" not in stac_item["properties"]
             check_asset(stac_item["assets"]["asset"], "float32", "area")
-            assert stac_item["assets"]["asset"]["nodata"] == -3.3999999521443642e38
+            # -3.4e38 stored as float32
+            assert stac_item["assets"]["asset"]["nodata"] == float(numpy.float32(-3.4e38))
