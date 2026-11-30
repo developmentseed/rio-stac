@@ -347,6 +347,17 @@ def test_create_item_extensions_unique():
     assert extensions == [raster]
 
 
+def test_create_item_properties_not_modified():
+    """The user's properties dict is not modified."""
+    src_path = os.path.join(PREFIX, "dataset_cog.tif")
+    properties = {"comment": "hello"}
+    item = create_stac_item(
+        src_path, input_datetime=input_date, properties=properties, with_proj=True
+    )
+    assert item.properties["proj:code"] == "EPSG:32621"
+    assert properties == {"comment": "hello"}
+
+
 def test_create_item_datetime():
     """Should return a valid item with datetime from IMD."""
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="FALSE"):

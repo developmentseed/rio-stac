@@ -183,7 +183,10 @@ def get_core_asset_bands_info(
         if unit:
             value["unit"] = unit
 
-        value["statistics"] = _get_statistics(pixels[band - 1]) # GDAL bands are 1-indexed
+        value["statistics"] = _get_statistics(
+            # GDAL bands are 1-indexed
+            pixels[band - 1]
+        )
         bands.append(value)
 
     return bands
@@ -335,7 +338,9 @@ def get_raster_info(
 
         value["raster:histogram"] = _get_histogram(
             # GDAL bands are 1-indexed
-            pixels[band - 1], bins=histogram_bins, range=histogram_range
+            pixels[band - 1],
+            bins=histogram_bins,
+            range=histogram_range,
         )
         bands.append(value)
 
@@ -461,7 +466,7 @@ def create_stac_item(
         pystac.Item: valid STAC Item.
 
     """
-    properties = properties or {}
+    properties = dict(properties or {})
     extensions = list(extensions or [])
     asset_roles = asset_roles or []
 
