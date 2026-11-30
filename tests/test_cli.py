@@ -92,6 +92,14 @@ def test_rio_stac_cli(runner):
         assert stac_item["properties"]["start_datetime"] == "2010-01-01T00:00:00Z"
         assert stac_item["properties"]["end_datetime"] == "2010-01-02T00:00:00Z"
 
+        result = runner.invoke(stac, [src_path, "--without-statistics"])
+        assert not result.exception
+        assert result.exit_code == 0
+        asset = json.loads(result.output)["assets"]["asset"]
+        assert "statistics" not in asset
+        # the raster histogram doesn't depend on the statistics
+        assert "raster:histogram" in asset
+
         result = runner.invoke(stac, [src_path, "--asset-mediatype", "COG"])
         assert not result.exception
         assert result.exit_code == 0
