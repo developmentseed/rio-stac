@@ -37,6 +37,13 @@ _SHAREABLE = {
     "raster:sampling",
 }
 
+# Fields of the older extension versions, replaced in projection v2.x and raster/eo v2.0.0
+_REPLACED_FIELDS = {
+    "proj:epsg": "proj:code",
+    "raster:bands": "bands",
+    "eo:bands": "bands",
+}
+
 EPSG_4326 = rasterio.crs.CRS.from_epsg(4326)
 
 
@@ -372,9 +379,9 @@ def _get_extensions(objects: List[Dict]) -> List[str]:
         for band in [fields, *fields.get("bands", [])]
         for key in band
     }
-    if keys & {"raster:bands", "eo:bands"}:
+    for key in sorted(keys & _REPLACED_FIELDS.keys()):
         warnings.warn(
-            "`raster:bands` and `eo:bands` are replaced by `bands` in STAC 1.1 (raster and eo v2.0.0)."
+            f"`{key}` is replaced by `{_REPLACED_FIELDS[key]}` in the v2 extensions."
         )
 
     return [

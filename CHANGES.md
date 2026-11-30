@@ -6,7 +6,7 @@
 * **breaking**: band `description` is only the GDAL band description. The color interpretation is written as `eo:common_name` (e.g. `red`)
 * **breaking**: make independent core, eo, and raster functions so they are able to be added or excluded seperately.
 * follow the [STAC best practices for bands](https://github.com/radiantearth/stac-spec/blob/v1.1.0/best-practices.md#bands): values shared by all bands are written on the asset, and a single band is written on the asset without `name`
-* declare an extension only when one of its fields is written (otherwise v2 is invalid). Warn for STAC 1.0 user input `raster:bands`/`eo:bands` and for projection, raster or eo extension URLs that aren't v2.x
+* declare an extension only when one of its fields is written (otherwise v2 is invalid). Warn for user input `raster:bands`, `eo:bands` and `proj:epsg` (replaced in the v2 extensions), and for projection, raster or eo extension URLs that aren't v2.x
 * don't modify the `extensions` and `properties` passed in, and remove duplicate extensions
 * **breaking**: update the `projection` extension to `v2.1.0` (was `v1.1.0`). `proj:epsg` (e.g. `32621`) becomes `proj:code` (e.g. `"EPSG:32621"`, or another authority such as `"ESRI:54009"`, or `null` when there is no authority code), and `proj:bbox`/`proj:geometry` are omitted when the CRS is WGS84. `get_projection_info` returns `code` instead of `epsg`.
 

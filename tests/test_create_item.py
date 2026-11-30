@@ -626,15 +626,22 @@ def test_create_item_user_assets():
     ]
 
 
-@pytest.mark.parametrize("key", ["raster:bands", "eo:bands"])  # STAC 1.0 band fields
-def test_create_item_legacy_band_fields(key):
-    """Warn for STAC 1.0 band fields in user `assets`."""
+@pytest.mark.parametrize(
+    "key,replacement",
+    [("raster:bands", "bands"), ("eo:bands", "bands"), ("proj:epsg", "proj:code")],
+)
+def test_create_item_replaced_fields(key, replacement):
+    """Warn for user fields of the older extension versions, in `assets` or `properties`."""
     src_path = os.path.join(PREFIX, "dataset_cog.tif")
-    with pytest.warns(UserWarning, match="replaced by `bands`"):
+    match = f"`{key}` is replaced by `{replacement}`"
+    with pytest.warns(UserWarning, match=match):
         create_stac_item(
             src_path,
             assets={"cog": pystac.Asset(href=src_path, extra_fields={key: []})},
         )
+
+    with pytest.warns(UserWarning, match=match):
+        create_stac_item(src_path, properties={key: []})
 
 
 def test_create_item_extensions_from_properties():
