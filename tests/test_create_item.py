@@ -294,7 +294,7 @@ def test_negative_nodata():
 def test_create_item_eo():
     """eo:common_name and eo:cloud_cover are written, and eo is declared when one is."""
     src_path = os.path.join(PREFIX, "dataset_cog.tif")
-    item = create_stac_item(src_path, input_datetime=input_date, with_eo=True)
+    item = create_stac_item(src_path, with_eo=True)
     assert item.validate()
     item_dict = item.to_dict()
     # no eo:* field (no cloud cover, and `gray` is not an eo common band name), so no eo extension
@@ -303,7 +303,7 @@ def test_create_item_eo():
 
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="FALSE"):
         src_path = os.path.join(PREFIX, "dataset_cloud_date_metadata.tif")
-        item = create_stac_item(src_path, input_datetime=input_date, with_eo=True)
+        item = create_stac_item(src_path, with_eo=True)
     assert item.validate()
     item_dict = item.to_dict()
     assert item_dict["stac_extensions"] == [
@@ -322,9 +322,7 @@ def test_create_item_extensions_unique():
     src_path = os.path.join(PREFIX, "dataset_cog.tif")
     raster = "https://stac-extensions.github.io/raster/v2.0.0/schema.json"
     extensions = [raster]
-    item = create_stac_item(
-        src_path, input_datetime=input_date, extensions=extensions, with_raster=True
-    )
+    item = create_stac_item(src_path, extensions=extensions, with_raster=True)
     assert item.validate()
     assert item.stac_extensions == [raster]
     # the user's list is not modified
@@ -336,13 +334,12 @@ def test_create_item_old_extensions():
     src_path = os.path.join(PREFIX, "dataset_cog.tif")
     old = "https://stac-extensions.github.io/raster/v1.1.0/schema.json"
     with pytest.warns(UserWarning, match="is not v2.x"):
-        create_stac_item(src_path, input_datetime=input_date, extensions=[old])
+        create_stac_item(src_path, extensions=[old])
 
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         create_stac_item(
             src_path,
-            input_datetime=input_date,
             extensions=[
                 "https://stac-extensions.github.io/projection/v2.0.0/schema.json",
                 "https://stac-extensions.github.io/file/v1.0.0/schema.json",
@@ -354,9 +351,7 @@ def test_create_item_properties_not_modified():
     """The user's properties dict is not modified."""
     src_path = os.path.join(PREFIX, "dataset_cog.tif")
     properties = {"comment": "hello"}
-    item = create_stac_item(
-        src_path, input_datetime=input_date, properties=properties, with_proj=True
-    )
+    item = create_stac_item(src_path, properties=properties, with_proj=True)
     assert item.properties["proj:code"] == "EPSG:32621"
     assert properties == {"comment": "hello"}
 
@@ -381,11 +376,11 @@ def test_densify_geom():
     """Should run without exceptions."""
     src_path = os.path.join(PREFIX, "dataset_geom.tif")
 
-    item = create_stac_item(src_path, input_datetime=input_date, with_eo=True)
+    item = create_stac_item(src_path, with_eo=True)
     assert item.validate()
     item_dict = item.to_dict()
 
-    item_dens = create_stac_item(src_path, input_datetime=input_date, geom_densify_pts=21)
+    item_dens = create_stac_item(src_path, geom_densify_pts=21)
     assert item_dens.validate()
     item_dens_dict = item_dens.to_dict()
 
@@ -397,12 +392,7 @@ def test_mars_dataset():
     MARS2000_SPHERE = rasterio.crs.CRS.from_proj4("+proj=longlat +R=3396190 +no_defs")
     src_path = os.path.join(PREFIX, "dataset_mars.tif")
 
-    item = create_stac_item(
-        src_path,
-        input_datetime=input_date,
-        geographic_crs=MARS2000_SPHERE,
-        with_proj=True,
-    )
+    item = create_stac_item(src_path, geographic_crs=MARS2000_SPHERE, with_proj=True)
     assert item.validate()
     item_dict = item.to_dict()
 
@@ -429,7 +419,7 @@ def test_proj_non_epsg_authority():
 def test_json_serialization():
     """Test JSON serialization"""
     src_path = os.path.join(PREFIX, "dataset_cog.tif")
-    item = create_stac_item(src_path, input_datetime=input_date, with_raster=True)
+    item = create_stac_item(src_path, with_raster=True)
     assert item.validate()
     item_dict = item.to_dict()
     assert json.dumps(item_dict)
@@ -444,7 +434,7 @@ def test_stats_unique_values():
         PREFIX, "S2A_MSIL2A_20220722T105631_N0400_R094_T31TCN_20220722T171159.tif"
     )
     with pytest.warns(UserWarning):
-        item = create_stac_item(src_path, input_datetime=input_date, with_raster=True)
+        item = create_stac_item(src_path, with_raster=True)
     assert item.validate()
     item_dict = item.to_dict()
     stats = item_dict["assets"]["asset"]["bands"][9]["raster:histogram"]
@@ -453,23 +443,13 @@ def test_stats_unique_values():
     # Should not raise warnings when bins is good
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        item = create_stac_item(
-            src_path, input_datetime=input_date, with_raster=True, histogram_bins=3
-        )
+        item = create_stac_item(src_path, with_raster=True, histogram_bins=3)
 
     with pytest.raises(ValueError):
-        create_stac_item(
-            src_path,
-            input_datetime=input_date,
-            with_raster=True,
-            histogram_bins=3,
-            histogram_range=(0, -1),
-        )
+        create_stac_item(src_path, with_raster=True, histogram_bins=3, histogram_range=(0, -1))
 
     with pytest.raises(ValueError):
-        create_stac_item(
-            src_path, input_datetime=input_date, with_raster=True, histogram_range=(0, -1)
-        )
+        create_stac_item(src_path, with_raster=True, histogram_range=(0, -1))
 
 
 def test_create_item_raster_custom_histogram():
@@ -559,26 +539,15 @@ def test_merge_and_deduplicate_asset_band_fields_shared_values():
     assert merge_and_deduplicate_asset_band_fields(core, raster) == {
         "data_type": "uint8",
         "raster:scale": 1.0,
+        # name, description and statistics always stay per band
         "bands": [
-            # name, description and statistics always stay per band
             {
-                "name": "b1",
+                "name": f"b{i}",
                 "description": "same",
-                "unit": "m",
+                "unit": unit,
                 "statistics": {"minimum": 0},
-            },
-            {
-                "name": "b2",
-                "description": "same",
-                "unit": "m",
-                "statistics": {"minimum": 0},
-            },
-            {
-                "name": "b3",
-                "description": "same",
-                "unit": "cm",
-                "statistics": {"minimum": 0},
-            },
+            }
+            for i, unit in enumerate(["m", "m", "cm"], 1)
         ],
     }
     # without raster and eo (empty lists are skipped), only the core fields are merged
@@ -588,7 +557,7 @@ def test_merge_and_deduplicate_asset_band_fields_shared_values():
 def test_create_item_core_band_fields():
     """Core band fields are written without the raster or eo flags."""
     src_path = os.path.join(PREFIX, "dataset_description.tif")
-    item = create_stac_item(src_path, input_datetime=input_date)
+    item = create_stac_item(src_path)
     assert item.validate()
     assert item.to_dict()["stac_extensions"] == []
     asset = item.to_dict()["assets"]["asset"]
@@ -599,7 +568,7 @@ def test_create_item_core_band_fields():
 
     with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="FALSE"):
         src_path = os.path.join(PREFIX, "dataset_cloud_date_metadata.tif")
-        item = create_stac_item(src_path, input_datetime=input_date)
+        item = create_stac_item(src_path)
     assert item.validate()
     assert item.to_dict()["stac_extensions"] == []
     asset = item.to_dict()["assets"]["asset"]
@@ -612,7 +581,6 @@ def test_create_item_user_assets():
     src_path = os.path.join(PREFIX, "dataset_cog.tif")
     item = create_stac_item(
         src_path,
-        input_datetime=input_date,
         assets={"cog": pystac.Asset(href=src_path)},
         with_raster=True,
         with_eo=True,
@@ -623,7 +591,6 @@ def test_create_item_user_assets():
     bands = {"bands": [{"name": "b1", "eo:common_name": "red", "raster:scale": 2.0}]}
     item = create_stac_item(
         src_path,
-        input_datetime=input_date,
         assets={"cog": pystac.Asset(href=src_path, extra_fields=bands)},
         with_eo=True,
     )
@@ -638,7 +605,6 @@ def test_create_item_user_assets():
         with pytest.warns(UserWarning, match="replaced by `bands`"):
             create_stac_item(
                 src_path,
-                input_datetime=input_date,
                 assets={"cog": pystac.Asset(href=src_path, extra_fields={key: []})},
             )
 
@@ -648,7 +614,6 @@ def test_create_item_extensions_from_properties():
     src_path = os.path.join(PREFIX, "dataset_cog.tif")
     item = create_stac_item(
         src_path,
-        input_datetime=input_date,
         properties={"eo:snow_cover": 10},
         with_eo=True,
     )
@@ -660,7 +625,6 @@ def test_create_item_extensions_from_properties():
     # the extensions are declared from the fields, not the flags
     item = create_stac_item(
         src_path,
-        input_datetime=input_date,
         properties={"eo:snow_cover": 10, "proj:code": "EPSG:32621"},
     )
     assert item.validate()
@@ -676,16 +640,24 @@ def test_create_item_shared_band_values():
         PREFIX, "S2A_MSIL2A_20220722T105631_N0400_R094_T31TCN_20220722T171159.tif"
     )
     with pytest.warns(UserWarning, match="histogram"):
-        item = create_stac_item(
-            src_path, input_datetime=input_date, with_raster=True, with_eo=True
-        )
+        item = create_stac_item(src_path, with_raster=True, with_eo=True)
     assert item.validate()
     asset = item.to_dict()["assets"]["asset"]
+    # Exact keys, so no other field (e.g. STAC 1.0 `raster:bands`/`eo:bands`) is written
+    assert set(asset) == {
+        "href",
+        "type",
+        "roles",
+        "data_type",
+        "nodata",
+        "raster:scale",
+        "raster:offset",
+        "raster:sampling",
+        "bands",
+    }
     assert asset["data_type"] == "float32"
     assert asset["nodata"] == "nan"
     assert len(asset["bands"]) == 14
     for i, band in enumerate(asset["bands"], 1):
+        assert set(band) == {"name", "description", "statistics", "raster:histogram"}
         assert band["name"] == f"b{i}"
-        assert "data_type" not in band
-        assert "nodata" not in band
-        assert "statistics" in band

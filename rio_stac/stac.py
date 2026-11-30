@@ -40,11 +40,6 @@ _SHAREABLE = {
 EPSG_4326 = rasterio.crs.CRS.from_epsg(4326)
 
 
-def _extension_url(name: str, version: str) -> str:
-    """Get a STAC extension schema URL."""
-    return f"https://stac-extensions.github.io/{name}/{version}/schema.json"
-
-
 def bbox_to_geom(bbox: Tuple[float, float, float, float]) -> Dict:
     """Return a geojson geometry from a bbox."""
     return {
@@ -184,10 +179,9 @@ def get_core_asset_bands_info(
         if unit:
             value["unit"] = unit
 
-        value["statistics"] = _get_statistics(
-            # GDAL bands are 1-indexed
-            pixels[band - 1]
-        )
+        # GDAL bands are 1-indexed
+        value["statistics"] = _get_statistics(pixels[band - 1])
+
         bands.append(value)
 
     return bands
@@ -248,7 +242,6 @@ def merge_and_deduplicate_asset_band_fields(*band_lists: List[Dict]) -> Dict:
     }
     bands = [{k: v for k, v in band.items() if k not in shared} for band in bands]
 
-    # Shared fields are included at the top level, remaining band-specific fields go under "bands"
     return {**shared, "bands": bands}
 
 
@@ -337,11 +330,9 @@ def get_raster_info(
         if area_or_point:
             value["raster:sampling"] = area_or_point
 
+        # GDAL bands are 1-indexed
         value["raster:histogram"] = _get_histogram(
-            # GDAL bands are 1-indexed
-            pixels[band - 1],
-            bins=histogram_bins,
-            range=histogram_range,
+            pixels[band - 1], bins=histogram_bins, range=histogram_range
         )
         bands.append(value)
 
@@ -367,7 +358,7 @@ def _get_extensions(objects: List[Dict]) -> List[str]:
         )
 
     return [
-        _extension_url(name, version)
+        f"https://stac-extensions.github.io/{name}/{version}/schema.json"
         for name, prefix, version in [
             ("projection", "proj", PROJECTION_EXT_VERSION),
             ("raster", "raster", RASTER_EXT_VERSION),
@@ -560,10 +551,8 @@ def create_stac_item(
                 if with_raster
                 else [],
             )
-        asset_fields = (
-            [asset.extra_fields for asset in assets.values()] if assets else [band_fields]
-        )
-        extensions += _get_extensions([properties, *asset_fields])
+        user_asset_fields = [asset.extra_fields for asset in (assets or {}).values()]
+        extensions += _get_extensions([properties, band_fields, *user_asset_fields])
 
     # item
     item = pystac.Item(
