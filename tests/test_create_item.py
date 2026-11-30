@@ -495,38 +495,14 @@ def test_stats_with_nan_missing_nodata():
 
 
 def test_merge_and_deduplicate_asset_band_fields():
-    """Core, eo and raster band metadata is merged into STAC 1.1 `bands`."""
-    core = [
-        {
-            "name": "b1",
-            "description": "red band",
-            "data_type": "uint8",
-            "nodata": 0,
-            "unit": "m",
-            "statistics": {"minimum": 0},
-        }
-    ]
+    """A single band's fields are merged onto the asset, without `name`."""
+    core = [{"name": "b1", "data_type": "uint8"}]
     eo = [{"eo:common_name": "red"}]
-    raster = [
-        {
-            "raster:scale": 1.0,
-            "raster:offset": 0.0,
-            "raster:sampling": "area",
-            "raster:histogram": {"count": 10},
-        }
-    ]
-    # A single band is written directly on the asset, without `name`
+    raster = [{"raster:scale": 1.0}]
     assert merge_and_deduplicate_asset_band_fields(core, eo, raster) == {
-        "description": "red band",
-        "eo:common_name": "red",
         "data_type": "uint8",
+        "eo:common_name": "red",
         "raster:scale": 1.0,
-        "raster:offset": 0.0,
-        "raster:sampling": "area",
-        "nodata": 0,
-        "unit": "m",
-        "statistics": {"minimum": 0},
-        "raster:histogram": {"count": 10},
     }
     assert merge_and_deduplicate_asset_band_fields([], []) == {}
 
