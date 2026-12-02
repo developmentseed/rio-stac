@@ -212,7 +212,7 @@ def get_eo_info(
 
 # The band dicts match `pystac.Band.to_dict()` from https://github.com/stac-utils/pystac/pull/1829
 # Once that is released we can migrate to `pystac.Band.from_dict(band)` and `pystac.Asset(bands=...)` for typed objects
-def merge_and_deduplicate_asset_band_fields(*band_lists: List[Dict]) -> Dict:
+def _merge_and_deduplicate_asset_band_fields(*band_lists: List[Dict]) -> Dict:
     """Get the STAC v1.1.0 `bands` asset field from per-band lists of fields.
 
     raster and eo v2.0.0 write band metadata in the STAC 1.1 core `bands` array.
@@ -364,6 +364,35 @@ def get_raster_info(
         bands.append(value)
 
     return bands
+
+
+def get_asset_band_fields(
+    src_dst: Union[DatasetReader, DatasetWriter, WarpedVRT, MemoryFile],
+    with_raster: bool = False,
+    with_eo: bool = False,
+    with_statistics: bool = True,
+    max_size: int = 1024,
+    histogram_bins: Union[int, str, Sequence] = 10,
+    histogram_range: Optional[Tuple[float, float]] = None,
+) -> Dict:
+    """Get the STAC 1.1 band fields of an asset, as `create_stac_item` writes them.
+
+    Use it to add band fields to assets passed to `create_stac_item(assets=...)`, which are written as-is.
+
+    """
+    return _merge_and_deduplicate_asset_band_fields(
+        get_core_asset_bands_info(src_dst),
+        get_eo_info(src_dst) if with_eo else [],
+        get_raster_info(src_dst) if with_raster else [],
+        get_pixel_info(
+            src_dst,
+            with_statistics=with_statistics,
+            with_histogram=with_raster,
+            max_size=max_size,
+            histogram_bins=histogram_bins,
+            histogram_range=histogram_range,
+        ),
+    )
 
 
 def _get_extensions(objects: List[Dict]) -> List[str]:
@@ -566,18 +595,14 @@ def create_stac_item(
         # Band fields are only written on the asset rio-stac creates. User input parameter `assets` are written as-is.
         band_fields = {}
         if not assets:
-            band_fields = merge_and_deduplicate_asset_band_fields(
-                get_core_asset_bands_info(dataset),
-                get_eo_info(src_dst) if with_eo else [],
-                get_raster_info(dataset) if with_raster else [],
-                get_pixel_info(
-                    dataset,
-                    with_statistics=with_statistics,
-                    with_histogram=with_raster,
-                    max_size=raster_max_size,
-                    histogram_bins=histogram_bins,
-                    histogram_range=histogram_range,
-                ),
+            band_fields = get_asset_band_fields(
+                dataset,
+                with_raster=with_raster,
+                with_eo=with_eo,
+                with_statistics=with_statistics,
+                max_size=raster_max_size,
+                histogram_bins=histogram_bins,
+                histogram_range=histogram_range,
             )
         user_asset_fields = [asset.extra_fields for asset in (assets or {}).values()]
         extensions += _get_extensions([properties, band_fields, *user_asset_fields])

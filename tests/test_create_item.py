@@ -13,9 +13,10 @@ import rasterio
 from rasterio.vrt import WarpedVRT
 
 from rio_stac.stac import (
+    _merge_and_deduplicate_asset_band_fields,
     create_stac_item,
+    get_asset_band_fields,
     get_pixel_info,
-    merge_and_deduplicate_asset_band_fields,
 )
 
 from .conftest import requires_hdf4, requires_hdf5
@@ -260,6 +261,18 @@ def test_create_item_raster():
     assert item_dict["assets"]["asset"]["raster:offset"] == 1000.0
 
 
+def test_get_asset_band_fields():
+    """Should return the band fields create_stac_item writes, for user assets."""
+    src_path = os.path.join(PREFIX, "dataset_cog.tif")
+    item = create_stac_item(src_path, input_datetime=input_date, with_raster=True)
+    asset = item.to_dict()["assets"]["asset"]
+    with rasterio.open(src_path) as src_dst:
+        fields = get_asset_band_fields(src_dst, with_raster=True)
+    assert fields == {
+        k: v for k, v in asset.items() if k not in {"href", "type", "roles"}
+    }
+
+
 def test_create_item_raster_with_gcps():
     """Should return a valid item with raster properties."""
     src_path = os.path.join(PREFIX, "dataset_gcps.tif")
@@ -499,14 +512,16 @@ def test_merge_and_deduplicate_asset_band_fields():
     core = [{"name": "b1", "data_type": "uint8"}]
     eo = [{"eo:common_name": "red"}]
     raster = [{"raster:scale": 1.0}]
-    assert merge_and_deduplicate_asset_band_fields(core, eo, raster) == {
+    assert _merge_and_deduplicate_asset_band_fields(core, eo, raster) == {
         "data_type": "uint8",
         "eo:common_name": "red",
         "raster:scale": 1.0,
     }
     # empty lists (e.g. without eo or raster) are skipped
-    assert merge_and_deduplicate_asset_band_fields(core, [], []) == {"data_type": "uint8"}
-    assert merge_and_deduplicate_asset_band_fields([], []) == {}
+    assert _merge_and_deduplicate_asset_band_fields(core, [], []) == {
+        "data_type": "uint8"
+    }
+    assert _merge_and_deduplicate_asset_band_fields([], []) == {}
 
 
 def test_merge_and_deduplicate_asset_band_fields_shared_values():
@@ -515,7 +530,9 @@ def test_merge_and_deduplicate_asset_band_fields_shared_values():
         {"name": f"b{i}", "description": "same", "data_type": "uint8", "unit": unit}
         for i, unit in enumerate(["m", "cm"], 1)
     ]
-    assert merge_and_deduplicate_asset_band_fields(core, [{"raster:scale": 1.0}] * 2) == {
+    assert _merge_and_deduplicate_asset_band_fields(
+        core, [{"raster:scale": 1.0}] * 2
+    ) == {
         "data_type": "uint8",
         "raster:scale": 1.0,
         # `description` isn't shareable, and `unit` differs
