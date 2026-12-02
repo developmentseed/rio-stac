@@ -375,11 +375,7 @@ def get_asset_band_fields(
     histogram_bins: Union[int, str, Sequence] = 10,
     histogram_range: Optional[Tuple[float, float]] = None,
 ) -> Dict:
-    """Get the STAC 1.1 band fields of an asset, as `create_stac_item` writes them.
-
-    Use it to add band fields to assets passed to `create_stac_item(assets=...)`, which are written as-is.
-
-    """
+    """Get the STAC 1.1 band fields of an asset, as `create_stac_item` writes them."""
     return _merge_and_deduplicate_asset_band_fields(
         get_core_asset_bands_info(src_dst),
         get_eo_info(src_dst) if with_eo else [],
