@@ -16,7 +16,7 @@ from rasterio.features import bounds as feature_bounds
 from rasterio.io import DatasetReader, DatasetWriter, MemoryFile
 from rasterio.vrt import WarpedVRT
 
-PROJECTION_EXT_VERSION = "v1.1.0"
+PROJECTION_EXT_VERSION = "v2.1.0"
 RASTER_EXT_VERSION = "v1.1.0"
 EO_EXT_VERSION = "v1.1.0"
 
@@ -90,31 +90,34 @@ def get_projection_info(
 
     The STAC projection extension allows for three different ways to describe the coordinate reference system
     associated with a raster :
-    - EPSG code
+    - code (`"<AUTHORITY>:<code>"`, e.g. `"EPSG:32621"` or `"ESRI:54009"`, or None when there is no authority code)
     - WKT2
     - PROJJSON
 
-    All are optional, and they can be provided altogether as well. Therefore, as long as one can be obtained from
-    the data, we add it to the returned dictionary.
+    The authority code is used if available, otherwise WKT2, or PROJJSON if WKT2 fails.
+
+    `bbox` and `geometry` are omitted when the CRS is WGS84 as per v2.1.0.
 
     see: https://github.com/stac-extensions/projection
 
     """
 
-    epsg = None
-    if src_dst.crs is not None:
-        # EPSG
-        epsg = src_dst.crs.to_epsg() if src_dst.crs.is_epsg_code else None
+    # Default to_authority confidence threshold (70) still requires an equivalent CRS. Setting to higher values misses good matches
+    authority = src_dst.crs.to_authority() if src_dst.crs else None
+    code = ":".join(authority) if authority else None
 
     meta = {
-        "epsg": epsg,
+        "code": code,
         "geometry": bbox_to_geom(src_dst.bounds),
         "bbox": list(src_dst.bounds),
         "shape": [src_dst.height, src_dst.width],
         "transform": list(src_dst.transform),
     }
 
-    if not epsg and src_dst.crs:
+    if src_dst.crs == EPSG_4326:
+        del meta["bbox"], meta["geometry"]
+
+    if not code and src_dst.crs:
         # WKT2
         try:
             meta["wkt2"] = src_dst.crs.to_wkt()
