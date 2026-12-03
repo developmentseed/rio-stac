@@ -3,22 +3,46 @@
 import datetime
 import math
 import os
+import re
 import warnings
 from contextlib import ExitStack
-from typing import Dict, List, Optional, Sequence, Tuple, Union
+from typing import Dict, Iterator, List, Optional, Sequence, Tuple, Union
 
 import numpy
 import pystac
 import rasterio
+from pystac.extensions.eo import Band as EOBand
 from pystac.utils import str_to_datetime
 from rasterio import transform, warp
 from rasterio.features import bounds as feature_bounds
 from rasterio.io import DatasetReader, DatasetWriter, MemoryFile
 from rasterio.vrt import WarpedVRT
 
-PROJECTION_EXT_VERSION = "v1.1.0"
-RASTER_EXT_VERSION = "v1.1.0"
-EO_EXT_VERSION = "v1.1.0"
+# pystac's extensions for raster and eo v2.0.0 are not yet available
+# Need https://github.com/stac-utils/pystac/pull/1829 released
+# rio-stac writes the fields as plain dicts until the updated extension classes are available
+PROJECTION_EXT_VERSION = "v2.1.0"
+RASTER_EXT_VERSION = "v2.0.0"
+EO_EXT_VERSION = "v2.0.0"
+
+# Only these band fields deduplicate up to the asset when all bands have the same value
+# Any other field (e.g. `name`, `description`, `statistics`, `raster:histogram`) describes one band and stays in `bands`
+# Ref: https://github.com/radiantearth/stac-spec/blob/v1.1.0/best-practices.md#multiple-bands
+_SHAREABLE = {
+    "data_type",
+    "nodata",
+    "unit",
+    "raster:scale",
+    "raster:offset",
+    "raster:sampling",
+}
+
+# Fields of the older extension versions, replaced in projection v2.x and raster/eo v2.0.0
+_REPLACED_FIELDS = {
+    "proj:epsg": "proj:code",
+    "raster:bands": "bands",
+    "eo:bands": "bands",
+}
 
 EPSG_4326 = rasterio.crs.CRS.from_epsg(4326)
 
@@ -90,31 +114,34 @@ def get_projection_info(
 
     The STAC projection extension allows for three different ways to describe the coordinate reference system
     associated with a raster :
-    - EPSG code
+    - code (`"<AUTHORITY>:<code>"`, e.g. `"EPSG:32621"` or `"ESRI:54009"`, or None when there is no authority code)
     - WKT2
     - PROJJSON
 
-    All are optional, and they can be provided altogether as well. Therefore, as long as one can be obtained from
-    the data, we add it to the returned dictionary.
+    The authority code is used if available, otherwise WKT2, or PROJJSON if WKT2 fails.
+
+    `bbox` and `geometry` are omitted when the CRS is WGS84 as per v2.1.0.
 
     see: https://github.com/stac-extensions/projection
 
     """
 
-    epsg = None
-    if src_dst.crs is not None:
-        # EPSG
-        epsg = src_dst.crs.to_epsg() if src_dst.crs.is_epsg_code else None
+    # Default to_authority confidence threshold (70) still requires an equivalent CRS. Setting to higher values misses good matches
+    authority = src_dst.crs.to_authority() if src_dst.crs else None
+    code = ":".join(authority) if authority else None
 
     meta = {
-        "epsg": epsg,
+        "code": code,
         "geometry": bbox_to_geom(src_dst.bounds),
         "bbox": list(src_dst.bounds),
         "shape": [src_dst.height, src_dst.width],
         "transform": list(src_dst.transform),
     }
 
-    if not epsg and src_dst.crs:
+    if src_dst.crs == EPSG_4326:
+        del meta["bbox"], meta["geometry"]
+
+    if not code and src_dst.crs:
         # WKT2
         try:
             meta["wkt2"] = src_dst.crs.to_wkt()
@@ -129,54 +156,138 @@ def get_projection_info(
     return meta
 
 
-def get_eobands_info(
+def get_core_asset_bands_info(
     src_dst: Union[DatasetReader, DatasetWriter, WarpedVRT, MemoryFile],
-) -> List:
-    """Get eo:bands metadata.
+) -> List[Dict]:
+    """Get the STAC 1.1 core fields of each band, except `statistics` (see `get_pixel_info`).
 
-    see: https://github.com/stac-extensions/eo#item-properties-or-asset-fields
+    `name` is the band index (e.g. `b1`), `description` the GDAL band description, and `data_type`,
+    `nodata` and `unit` the band values.
+
+    see: https://github.com/radiantearth/stac-spec/blob/v1.1.0/commons/common-metadata.md#bands
 
     """
-    eo_bands = []
-
-    colors = src_dst.colorinterp
-    for ix in src_dst.indexes:
-        band_meta = {"name": f"b{ix}"}
-
-        descr = src_dst.descriptions[ix - 1]
-        color = colors[ix - 1].name
-
-        # Description metadata or Colorinterp or Nothing
-        description = descr or color
+    bands = []
+    for band, description, data_type, unit in zip(
+        src_dst.indexes, src_dst.descriptions, src_dst.dtypes, src_dst.units
+    ):
+        value: Dict = {"name": f"b{band}"}
         if description:
-            band_meta["description"] = description
+            value["description"] = description
 
-        eo_bands.append(band_meta)
+        value["data_type"] = data_type
 
-    return eo_bands
+        # If the Nodata is not set we don't forward it. JSON has no nan/inf, so they are "nan", "inf" and "-inf".
+        if src_dst.nodata is not None:
+            nodata = src_dst.nodata
+            value["nodata"] = nodata if math.isfinite(nodata) else str(nodata)
+
+        if unit:
+            value["unit"] = unit
+
+        bands.append(value)
+
+    return bands
 
 
-def _get_stats(
+def get_eo_info(
+    src_dst: Union[DatasetReader, DatasetWriter, WarpedVRT, MemoryFile],
+) -> List[Dict]:
+    """Get the `eo:common_name` of each band, from its color interpretation (e.g. `red`).
+
+    see: https://github.com/stac-extensions/eo/tree/v2.0.0#common-band-names
+
+    """
+    # GDAL color interpretations: https://gdal.org/en/stable/user/raster_data_model.html#raster-band
+    # pystac's eo:common_name list is v1.1.0 until https://github.com/stac-utils/pystac/pull/1829 upgrades it
+    # v2.0.0's adds `green05` and `rededge071/075/078`, none of which are written by GDAL
+    # GDAL's `yellow` is the CMYK print color, not the eo `yellow` band.
+    return [
+        {"eo:common_name": color.name}
+        if color.name != "yellow" and EOBand.band_range(color.name)
+        else {}
+        for color in src_dst.colorinterp
+    ]
+
+
+# The band dicts match `pystac.Band.to_dict()` from https://github.com/stac-utils/pystac/pull/1829
+# Once that is released we can migrate to `pystac.Band.from_dict(band)` and `pystac.Asset(bands=...)` for typed objects
+def _merge_and_deduplicate_asset_band_fields(*band_lists: List[Dict]) -> Dict:
+    """Get the STAC v1.1.0 `bands` asset field from per-band lists of fields.
+
+    raster and eo v2.0.0 write band metadata in the STAC 1.1 core `bands` array.
+
+    Following the STAC best practices, values shared by all bands are written on the asset, and a single
+    band is written directly on the asset (without `name`).
+
+    see:
+    - https://github.com/radiantearth/stac-spec/blob/v1.1.0/commons/common-metadata.md#bands
+    - https://github.com/radiantearth/stac-spec/blob/v1.1.0/best-practices.md#bands
+
+    """
+    bands = [
+        {key: value for fields in band for key, value in fields.items()}
+        for band in zip(*(fields for fields in band_lists if fields))
+    ]
+    if not bands:
+        return {}
+
+    # A single band goes on the asset without `name`
+    if len(bands) == 1:
+        bands[0].pop("name")
+        return bands[0]
+
+    # Fields with the same value in every band are written once on the asset
+    shared = {
+        key: value
+        for key, value in bands[0].items()
+        if key in _SHAREABLE and all(band.get(key) == value for band in bands)
+    }
+    bands = [{k: v for k, v in band.items() if k not in shared} for band in bands]
+
+    return {**shared, "bands": bands}
+
+
+def read_bands(
+    src_dst: Union[DatasetReader, DatasetWriter, WarpedVRT, MemoryFile],
+    max_size: int = 1024,
+) -> Iterator[numpy.ma.MaskedArray]:
+    """Read each band, one at a time, decimated so the longest side is at most `max_size`, with nan/inf masked."""
+    height = src_dst.height
+    width = src_dst.width
+    if max_size and max(width, height) > max_size:
+        ratio = height / width
+        if ratio > 1:
+            height = max_size
+            width = math.ceil(height / ratio)
+        else:
+            height = math.ceil(max_size * ratio)
+            width = max_size
+
+    for band in src_dst.indexes:
+        pixels = src_dst.read(indexes=band, out_shape=(height, width), masked=True)
+        yield numpy.ma.fix_invalid(pixels, copy=False)
+
+
+def _get_statistics(arr: numpy.ma.MaskedArray) -> Dict:
+    """Calculate array statistics."""
+    return {
+        "mean": arr.mean().item(),
+        "minimum": arr.min().item(),
+        "maximum": arr.max().item(),
+        "stddev": arr.std().item(),
+        "valid_percent": float(
+            numpy.count_nonzero(~arr.mask) / float(arr.data.size) * 100
+        ),
+    }
+
+
+def _get_histogram(
     arr: numpy.ma.MaskedArray,
     bins: Union[int, str, Sequence] = 10,
     range: Optional[Tuple[float, float]] = None,
 ) -> Dict:
-    """Calculate array statistics."""
-    # Avoid non masked nan/inf values
-    arr = numpy.ma.fix_invalid(arr, copy=True)
-
-    stats = {
-        "statistics": {
-            "mean": arr.mean().item(),
-            "minimum": arr.min().item(),
-            "maximum": arr.max().item(),
-            "stddev": arr.std().item(),
-            "valid_percent": float(
-                numpy.count_nonzero(~arr.mask) / float(arr.data.size) * 100
-            ),
-        }
-    }
-
+    """Calculate array histogram."""
     try:
         sample, edges = numpy.histogram(arr[~arr.mask], bins=bins, range=range)
 
@@ -191,77 +302,134 @@ def _get_stats(
         else:
             raise e
 
-    stats["histogram"] = {
+    return {
         "count": len(edges),
         "min": float(edges.min()),
         "max": float(edges.max()),
         "buckets": sample.tolist(),
     }
 
-    return stats
 
-
-def get_raster_info(  # noqa: C901
+def get_pixel_info(
     src_dst: Union[DatasetReader, DatasetWriter, WarpedVRT, MemoryFile],
+    with_statistics: bool = True,
+    with_histogram: bool = False,
     max_size: int = 1024,
     histogram_bins: Union[int, str, Sequence] = 10,
     histogram_range: Optional[Tuple[float, float]] = None,
 ) -> List[Dict]:
-    """Get raster metadata.
+    """Read each band once, for its STAC 1.1 core `statistics` and/or raster v2.0.0 `raster:histogram`.
 
-    see: https://github.com/stac-extensions/raster#raster-band-object
+    see:
+    - https://github.com/radiantearth/stac-spec/blob/v1.1.0/commons/common-metadata.md#statistics-object
+    - https://github.com/stac-extensions/raster/tree/v2.0.0
 
     """
-    height = src_dst.height
-    width = src_dst.width
-    if max_size:
-        if max(width, height) > max_size:
-            ratio = height / width
-            if ratio > 1:
-                height = max_size
-                width = math.ceil(height / ratio)
-            else:
-                width = max_size
-                height = math.ceil(width * ratio)
+    if not (with_statistics or with_histogram):
+        return []
 
-    meta: List[Dict] = []
+    bands = []
+    for pixels in read_bands(src_dst, max_size):
+        value: Dict = {}
+        if with_statistics:
+            value["statistics"] = _get_statistics(pixels)
 
+        if with_histogram:
+            value["raster:histogram"] = _get_histogram(
+                pixels, bins=histogram_bins, range=histogram_range
+            )
+
+        bands.append(value)
+
+    return bands
+
+
+def get_raster_info(
+    src_dst: Union[DatasetReader, DatasetWriter, WarpedVRT, MemoryFile],
+) -> List[Dict]:
+    """Get the raster v2.0.0 fields of each band, except `raster:histogram` (see `get_pixel_info`).
+
+    see: https://github.com/stac-extensions/raster/tree/v2.0.0
+
+    """
     area_or_point = src_dst.tags().get("AREA_OR_POINT", "").lower()
 
     # Missing `bits_per_sample` and `spatial_resolution`
-    for band in src_dst.indexes:
-        value = {
-            "data_type": src_dst.dtypes[band - 1],
-            "scale": src_dst.scales[band - 1],
-            "offset": src_dst.offsets[band - 1],
-        }
+    bands = []
+    for scale, offset in zip(src_dst.scales, src_dst.offsets):
+        value: Dict = {"raster:scale": scale, "raster:offset": offset}
         if area_or_point:
-            value["sampling"] = area_or_point
+            value["raster:sampling"] = area_or_point
 
-        # If the Nodata is not set we don't forward it.
-        if src_dst.nodata is not None:
-            if numpy.isnan(src_dst.nodata):
-                value["nodata"] = "nan"
-            elif numpy.isposinf(src_dst.nodata):
-                value["nodata"] = "inf"
-            elif numpy.isneginf(src_dst.nodata):
-                value["nodata"] = "-inf"
-            else:
-                value["nodata"] = src_dst.nodata
+        bands.append(value)
 
-        if src_dst.units[band - 1] is not None:
-            value["unit"] = src_dst.units[band - 1]
+    return bands
 
-        value.update(
-            _get_stats(
-                src_dst.read(indexes=band, out_shape=(height, width), masked=True),
-                bins=histogram_bins,
-                range=histogram_range,
-            )
+
+def get_asset_band_fields(
+    src_dst: Union[DatasetReader, DatasetWriter, WarpedVRT, MemoryFile],
+    with_raster: bool = False,
+    with_eo: bool = False,
+    with_statistics: bool = True,
+    max_size: int = 1024,
+    histogram_bins: Union[int, str, Sequence] = 10,
+    histogram_range: Optional[Tuple[float, float]] = None,
+) -> Dict:
+    """Get the STAC 1.1 band fields of an asset, as `create_stac_item` writes them."""
+    return _merge_and_deduplicate_asset_band_fields(
+        get_core_asset_bands_info(src_dst),
+        get_eo_info(src_dst) if with_eo else [],
+        get_raster_info(src_dst) if with_raster else [],
+        get_pixel_info(
+            src_dst,
+            with_statistics=with_statistics,
+            with_histogram=with_raster,
+            max_size=max_size,
+            histogram_bins=histogram_bins,
+            histogram_range=histogram_range,
+        ),
+    )
+
+
+def _get_extensions(objects: List[Dict]) -> List[str]:
+    """Get the projection, raster and eo extension URLs for their fields in item properties or assets.
+
+    To be valid, an extension is declared only when one of its fields is written, whether rio-stac or the
+    user (in `properties` or `assets`) wrote it.
+
+    """
+    keys = {
+        key
+        for fields in objects
+        for band in [fields, *fields.get("bands", [])]
+        for key in band
+    }
+    for key in sorted(keys & _REPLACED_FIELDS.keys()):
+        warnings.warn(
+            f"`{key}` is replaced by `{_REPLACED_FIELDS[key]}` in the v2 extensions."
         )
-        meta.append(value)
 
-    return meta
+    return [
+        f"https://stac-extensions.github.io/{name}/{version}/schema.json"
+        for name, prefix, version in [
+            ("projection", "proj", PROJECTION_EXT_VERSION),
+            ("raster", "raster", RASTER_EXT_VERSION),
+            ("eo", "eo", EO_EXT_VERSION),
+        ]
+        if any(key.startswith(f"{prefix}:") for key in keys)
+    ]
+
+
+def _warn_old_extensions(extensions: List[str]) -> None:
+    """Warn for projection, raster or eo extension URLs that aren't v2.x, as rio-stac writes v2 fields."""
+    for url in extensions:
+        match = re.match(
+            r"https://stac-extensions\.github\.io/(projection|raster|eo)/v(\d+)\.", url
+        )
+        if match and match.group(2) != "2":
+            warnings.warn(
+                f"{url} is not v2.x, but rio-stac writes {match.group(1)} v2 fields."
+            )
 
 
 def get_media_type(
@@ -318,6 +486,7 @@ def create_stac_item(
     with_proj: bool = False,
     with_raster: bool = False,
     with_eo: bool = False,
+    with_statistics: bool = True,
     raster_max_size: int = 1024,
     geom_densify_pts: int = 0,
     geom_precision: int = -1,
@@ -340,19 +509,24 @@ def create_stac_item(
         asset_roles (list of str, optional): list of str | list of asset's roles.
         asset_media_type (str or pystac.MediaType, optional): asset's media type.
         asset_href (str, optional): asset's URI (default to input path).
-        with_proj (bool): Add the `projection` extension and properties (default to False).
-        with_raster (bool): Add the `raster` extension and properties (default to False).
-        with_eo (bool): Add the `eo` extension and properties (default to False).
-        raster_max_size (int): Limit array size from which to get the raster statistics. Defaults to 1024.
+        with_proj (bool): Add the `proj:*` item properties (default to False).
+        with_raster (bool): Add the `raster:*` band fields (default to False).
+        with_eo (bool): Add the `eo:*` band fields and item properties (default to False).
+        with_statistics (bool): Add the band `statistics`, which reads the pixels (default to True).
+        raster_max_size (int): Limit array size from which to get the band statistics and histograms. Defaults to 1024.
         geom_densify_pts (int): Number of points to add to each edge to account for nonlinear edges transformation (Note: GDAL uses 21).
         geom_precision (int): If >= 0, geometry coordinates will be rounded to this number of decimal.
+        geographic_crs (rasterio.crs.CRS): CRS of the item geometry and bbox. Defaults to EPSG:4326, which STAC requires.
+        histogram_bins (int, str or sequence): `bins` of `numpy.histogram` for the `raster:histogram`. Defaults to 10.
+        histogram_range (tuple of float, optional): `range` of `numpy.histogram` for the `raster:histogram`.
 
     Returns:
         pystac.Item: valid STAC Item.
 
     """
-    properties = properties or {}
-    extensions = extensions or []
+    properties = dict(properties or {})
+    extensions = list(extensions or [])
+    _warn_old_extensions(extensions)
     asset_roles = asset_roles or []
 
     with ExitStack() as ctx:
@@ -402,10 +576,6 @@ def create_stac_item(
 
         # add projection properties
         if with_proj:
-            extensions.append(
-                f"https://stac-extensions.github.io/projection/{PROJECTION_EXT_VERSION}/schema.json",
-            )
-
             properties.update(
                 {
                     f"proj:{name}": value
@@ -413,33 +583,25 @@ def create_stac_item(
                 }
             )
 
-        # add raster properties
-        raster_info = {}
-        if with_raster:
-            extensions.append(
-                f"https://stac-extensions.github.io/raster/{RASTER_EXT_VERSION}/schema.json",
-            )
-
-            raster_info = {
-                "raster:bands": get_raster_info(
-                    dataset,
-                    max_size=raster_max_size,
-                    histogram_bins=histogram_bins,
-                    histogram_range=histogram_range,
-                )
-            }
-
-        eo_info: Dict[str, List] = {}
         if with_eo:
-            extensions.append(
-                f"https://stac-extensions.github.io/eo/{EO_EXT_VERSION}/schema.json",
-            )
-
-            eo_info = {"eo:bands": get_eobands_info(src_dst)}
-
             cloudcover = src_dst.get_tag_item("CLOUDCOVER", "IMAGERY")
             if cloudcover is not None:
                 properties.update({"eo:cloud_cover": int(cloudcover)})
+
+        # Band fields are only written on the asset rio-stac creates. User input parameter `assets` are written as-is.
+        band_fields = {}
+        if not assets:
+            band_fields = get_asset_band_fields(
+                dataset,
+                with_raster=with_raster,
+                with_eo=with_eo,
+                with_statistics=with_statistics,
+                max_size=raster_max_size,
+                histogram_bins=histogram_bins,
+                histogram_range=histogram_range,
+            )
+        user_asset_fields = [asset.extra_fields for asset in (assets or {}).values()]
+        extensions += _get_extensions([properties, band_fields, *user_asset_fields])
 
     # item
     item = pystac.Item(
@@ -447,7 +609,7 @@ def create_stac_item(
         geometry=dataset_geom["footprint"],
         bbox=dataset_geom["bbox"],
         collection=collection,
-        stac_extensions=extensions,
+        stac_extensions=list(dict.fromkeys(extensions)),  # unique, in order
         datetime=input_datetime,
         properties=properties,
     )
@@ -473,7 +635,8 @@ def create_stac_item(
             asset=pystac.Asset(
                 href=asset_href or dataset.name,
                 media_type=media_type,
-                extra_fields={**raster_info, **eo_info},
+                # pystac will (hopefully soon) release Asset.bands
+                extra_fields=band_fields,
                 roles=asset_roles,
             ),
         )

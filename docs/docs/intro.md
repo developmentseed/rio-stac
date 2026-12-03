@@ -1,7 +1,9 @@
 
 `rio-stac` can be used either from the command line as a rasterio plugin (`rio stac`) or from your own script.
 
-For more information about the `Item` specification, please see https://github.com/radiantearth/stac-spec/blob/master/item-spec/item-spec.md
+For more information about the `Item` specification, please see https://github.com/radiantearth/stac-spec/blob/v1.1.0/item-spec/item-spec.md
+
+`rio-stac` follows the [STAC best practices](https://github.com/radiantearth/stac-spec/blob/v1.1.0/best-practices.md).
 
 # CLI
 
@@ -13,24 +15,38 @@ Usage: rio stac [OPTIONS] INPUT
   Rasterio STAC plugin: Create a STAC Item for raster dataset.
 
 Options:
-  -d, --datetime TEXT               The date and time of the assets, in UTC (e.g 2020-01-01, 2020-01-01T01:01:01).
--e, --extension TEXT                STAC extensions the Item implements (default is set to ["proj"]). Multiple allowed (e.g. `-e extensionUrl1 -e extensionUrl2`).
-  -c, --collection TEXT             The Collection ID that this item belongs to.
-  --collection-url TEXT             Link to the STAC Collection.
-  -p, --property NAME=VALUE         Additional property to add (e.g `-p myprops=1`). Multiple allowed.
-  --id TEXT                         Item id.
-  -n, --asset-name TEXT             Asset name.
-  --asset-href TEXT                 Overwrite asset href.
-  --asset-mediatype [COG|GEOJSON|GEOPACKAGE|GEOTIFF|HDF|HDF5|JPEG|JPEG2000|JSON|PNG|TEXT|TIFF|XML|auto] Asset media-type.
-  --with-proj / --without-proj      Add the 'projection' extension and properties (default to True).
-  --with-raster / --without-raster  Add the 'raster' extension and properties (default to True).
-  --with-eo / --without-eo          Add the 'eo' extension and properties (default to True).
-  --max-raster-size INTEGER         Limit array size from which to get the raster statistics (default to 1024).
-  --densify-geom INTEGER            Densifies the number of points on each edges of the polygon geometry to account for non-linear transformation.
-  --geom-precision INTEGER          Round geometry coordinates to this number of decimal. By default, coordinates will not be rounded
-  -o, --output PATH                 Output file name
-  --config NAME=VALUE               GDAL configuration options.
-  --help                            Show this message and exit.
+  -d, --datetime TEXT             The date and time of the assets, in UTC (e.g
+                                  2020-01-01, 2020-01-01T01:01:01).
+  -e, --extension TEXT            STAC extension URL the Item implements.
+  -c, --collection TEXT           The Collection ID that this item belongs to.
+  --collection-url TEXT           Link to the STAC Collection.
+  -p, --property NAME=VALUE       Additional property to add.
+  --id TEXT                       Item id.
+  -n, --asset-name TEXT           Asset name.  [default: asset]
+  --asset-href TEXT               Overwrite asset href.
+  --asset-mediatype [COG|FLATGEOBUF|GEOJSON|GEOPACKAGE|GEOTIFF|HDF|HDF5|HTML|JPEG|JPEG2000|JSON|OCTET_STREAM|PNG|TEXT|TIFF|KML|XML|PDF|ZIP|NETCDF|COPC|VND_PMTILES|VND_APACHE_PARQUET|VND_ZARR|PARQUET|ZARR|auto]
+                                  Asset media-type.
+  --with-proj / --without-proj    Add the 'proj:*' item properties.  [default:
+                                  with-proj]
+  --with-raster / --without-raster
+                                  Add the 'raster:*' band fields.  [default:
+                                  with-raster]
+  --with-eo / --without-eo        Add the 'eo:*' band fields and item
+                                  properties.  [default: with-eo]
+  --with-statistics / --without-statistics
+                                  Add the band 'statistics', which reads the
+                                  pixels.  [default: with-statistics]
+  --max-raster-size INTEGER       Limit array size from which to get the band
+                                  statistics and histograms.  [default: 1024]
+  --densify-geom INTEGER          Densifies the number of points on each edges
+                                  of the polygon geometry to account for non-
+                                  linear transformation.
+  --geom-precision INTEGER        Round geometry coordinates to this number of
+                                  decimal. By default, coordinates will not be
+                                  rounded
+  -o, --output PATH               Output file name
+  --config NAME=VALUE             GDAL configuration options.
+  --help                          Show this message and exit.
 ```
 
 ### How To
@@ -47,19 +63,19 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
 
 - **extension** (-e, --extension)
 
-    STAC Item can have [extensions](https://github.com/radiantearth/stac-spec/tree/master/extensions) which indicates that the item has additional properies (e.g proj information). This option can be set multiple times.
+    STAC Item can have [extensions](https://github.com/radiantearth/stac-spec/tree/v1.1.0/extensions) which indicates that the item has additional properties (e.g projection information). This option can be set multiple times.
 
     You can pass the extension option multiple times: `-e extension1 -e extension2`.
 
 - **projection extension** (--with-proj / --without-proj)
 
-    By default the `projection` extension and properties will be added to the item.
+    By default the `projection` extension (v2.1.0) and properties will be added to the item.
 
     link: https://github.com/stac-extensions/projection/
 
     ```json
     {
-        "proj:epsg": 3857,
+        "proj:code": "EPSG:3857",
         "proj:geometry": {"type": "Polygon", "coordinates": [...]},
         "proj:bbox": [...],
         "proj:shape": [8192, 8192],
@@ -68,43 +84,33 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
     }
     ```
 
+    `proj:bbox` and `proj:geometry` are omitted when the CRS is WGS84 as per v2.1.0.
+
     You can pass `--without-proj` to disable it.
 
 - **raster extension** (--with-raster / --without-raster)
 
-    By default the `raster` extension and properties will be added to the item.
+    By default the `raster` extension (v2.0.0) and properties will be added to the asset.
 
     link: https://github.com/stac-extensions/raster
 
     ```json
-    "raster:bands": [
-      {
-        "sampling": "point",
-        "data_type": "uint16",
-        "scale": 1,
-        "offset": 0,
-        "statistics": {
-          "mean": 2107.524612053134,
-          "minimum": 1,
-          "maximum": 7872,
-          "stdev": 2271.0065537857326,
-          "valid_percent": 9.564764936336924e-05
-        },
-        "histogram": {
-          "count": 11,
-          "min": 1,
-          "max": 7872,
-          "buckets": [503460, 0, 0, 161792, 283094, 0, 0, 0, 87727, 9431]
-        }
-      }
-    ]
+    "raster:scale": 1.0,
+    "raster:offset": 0.0,
+    "raster:sampling": "point",
+    "raster:histogram": {
+      "count": 11,
+      "min": 1.0,
+      "max": 7872.0,
+      "buckets": [503460, 0, 0, 161792, 283094, 0, 0, 0, 87727, 9431]
+    }
     ```
 
     You can pass `--without-raster` to disable it.
 
 - **eo extension** (--with-eo / --without-eo)
 
-    By default the `eo` extension and properties will be added to the item. The `eo:cloud_cover` value will be fetched from [GDAL Raster data model](https://gdal.org/en/stable/user/raster_data_model.html) metadata.
+    By default the `eo` properties will be added to the item/assets, and the `eo` extension (v2.0.0) is declared when any eo prop is written. The `eo:cloud_cover` value will be fetched from [GDAL Raster data model](https://gdal.org/en/stable/user/raster_data_model.html) metadata.
 
     link: https://github.com/stac-extensions/eo/
 
@@ -113,20 +119,25 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
     "eo:cloud_cover": 2
     ```
 
-    Asset's bands
+    The cloud cover is the `CLOUDCOVER` item of GDAL's [IMAGERY metadata domain](https://gdal.org/en/stable/user/raster_data_model.html#imagery-domain-remote-sensing). Other `eo:*` properties (e.g. `eo:snow_cover`) can be passed with `--property`.
+
+    Asset's bands: `eo:common_name` is written when the band's color interpretation is an [eo common band name](https://github.com/stac-extensions/eo/tree/v2.0.0#common-band-names) (e.g. `red`).
     ```json
-    "eo:bands": [
+    "bands": [
       {
         "name": "b1",
-        "description": "red"
+        "eo:common_name": "red",
+        ...
       },
       {
-        "name": "b2"
-        "description": "green"
+        "name": "b2",
+        "eo:common_name": "green",
+        ...
       },
       {
-        "name": "b3"
-        "description": "blue"
+        "name": "b3",
+        "eo:common_name": "blue",
+        ...
       }
     ],
     ```
@@ -183,10 +194,47 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
 // rio stac tests/fixtures/dataset_cog.tif | jq
 {
   "type": "Feature",
-  "stac_version": "1.0.0",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/projection/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/raster/v2.0.0/schema.json"
+  ],
   "id": "dataset_cog.tif",
+  "geometry": {
+    "type": "Polygon",
+    "coordinates": [
+      [
+        [
+          -60.72634617297825,
+          72.23689137791739
+        ],
+        [
+          -52.91627525610924,
+          72.22979795551834
+        ],
+        [
+          -52.301598718454485,
+          74.61378388950398
+        ],
+        [
+          -61.28762442711404,
+          74.62204314252978
+        ],
+        [
+          -60.72634617297825,
+          72.23689137791739
+        ]
+      ]
+    ]
+  },
+  "bbox": [
+    -61.28762442711404,
+    72.22979795551834,
+    -52.301598718454485,
+    74.62204314252978
+  ],
   "properties": {
-    "proj:epsg": 32621,
+    "proj:code": "EPSG:32621",
     "proj:geometry": {
       "type": "Polygon",
       "coordinates": [
@@ -235,420 +283,117 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
       0.0,
       1.0
     ],
-    "proj:projjson": {
-      "$schema": "https://proj.org/schemas/v0.4/projjson.schema.json",
-      "type": "ProjectedCRS",
-      "name": "WGS 84 / UTM zone 21N",
-      "base_crs": {
-        "name": "WGS 84",
-        "datum": {
-          "type": "GeodeticReferenceFrame",
-          "name": "World Geodetic System 1984",
-          "ellipsoid": {
-            "name": "WGS 84",
-            "semi_major_axis": 6378137,
-            "inverse_flattening": 298.257223563
-          }
-        },
-        "coordinate_system": {
-          "subtype": "ellipsoidal",
-          "axis": [
-            {
-              "name": "Geodetic latitude",
-              "abbreviation": "Lat",
-              "direction": "north",
-              "unit": "degree"
-            },
-            {
-              "name": "Geodetic longitude",
-              "abbreviation": "Lon",
-              "direction": "east",
-              "unit": "degree"
-            }
-          ]
-        },
-        "id": {
-          "authority": "EPSG",
-          "code": 4326
-        }
-      },
-      "conversion": {
-        "name": "UTM zone 21N",
-        "method": {
-          "name": "Transverse Mercator",
-          "id": {
-            "authority": "EPSG",
-            "code": 9807
-          }
-        },
-        "parameters": [
-          {
-            "name": "Latitude of natural origin",
-            "value": 0,
-            "unit": "degree",
-            "id": {
-              "authority": "EPSG",
-              "code": 8801
-            }
-          },
-          {
-            "name": "Longitude of natural origin",
-            "value": -57,
-            "unit": "degree",
-            "id": {
-              "authority": "EPSG",
-              "code": 8802
-            }
-          },
-          {
-            "name": "Scale factor at natural origin",
-            "value": 0.9996,
-            "unit": "unity",
-            "id": {
-              "authority": "EPSG",
-              "code": 8805
-            }
-          },
-          {
-            "name": "False easting",
-            "value": 500000,
-            "unit": "metre",
-            "id": {
-              "authority": "EPSG",
-              "code": 8806
-            }
-          },
-          {
-            "name": "False northing",
-            "value": 0,
-            "unit": "metre",
-            "id": {
-              "authority": "EPSG",
-              "code": 8807
-            }
-          }
-        ]
-      },
-      "coordinate_system": {
-        "subtype": "Cartesian",
-        "axis": [
-          {
-            "name": "Easting",
-            "abbreviation": "",
-            "direction": "east",
-            "unit": "metre"
-          },
-          {
-            "name": "Northing",
-            "abbreviation": "",
-            "direction": "north",
-            "unit": "metre"
-          }
-        ]
-      },
-      "id": {
-        "authority": "EPSG",
-        "code": 32621
-      }
-    },
-    "proj:wkt2": "PROJCS[\"WGS 84 / UTM zone 21N\",GEOGCS[\"WGS 84\",DATUM[\"WGS_1984\",SPHEROID[\"WGS 84\",6378137,298.257223563,AUTHORITY[\"EPSG\",\"7030\"]],AUTHORITY[\"EPSG\",\"6326\"]],PRIMEM[\"Greenwich\",0,AUTHORITY[\"EPSG\",\"8901\"]],UNIT[\"degree\",0.0174532925199433,AUTHORITY[\"EPSG\",\"9122\"]],AUTHORITY[\"EPSG\",\"4326\"]],PROJECTION[\"Transverse_Mercator\"],PARAMETER[\"latitude_of_origin\",0],PARAMETER[\"central_meridian\",-57],PARAMETER[\"scale_factor\",0.9996],PARAMETER[\"false_easting\",500000],PARAMETER[\"false_northing\",0],UNIT[\"metre\",1,AUTHORITY[\"EPSG\",\"9001\"]],AXIS[\"Easting\",EAST],AXIS[\"Northing\",NORTH],AUTHORITY[\"EPSG\",\"32621\"]]",
-    "datetime": "2023-12-08T09:30:38.153261Z"
-  },
-  "geometry": {
-    "type": "Polygon",
-    "coordinates": [
-      [
-        [
-          -60.72634617297825,
-          72.23689137791739
-        ],
-        [
-          -52.91627525610924,
-          72.22979795551834
-        ],
-        [
-          -52.301598718454485,
-          74.61378388950398
-        ],
-        [
-          -61.28762442711404,
-          74.62204314252978
-        ],
-        [
-          -60.72634617297825,
-          72.23689137791739
-        ]
-      ]
-    ]
+    "datetime": "2026-11-26T00:04:10.658713Z"
   },
   "links": [],
   "assets": {
     "asset": {
       "href": "/Users/vincentsarago/Dev/DevSeed/rio-stac/tests/fixtures/dataset_cog.tif",
-      "raster:bands": [
-        {
-          "data_type": "uint16",
-          "scale": 1.0,
-          "offset": 0.0,
-          "sampling": "point",
-          "statistics": {
-            "mean": 2107.524612053134,
-            "minimum": 1,
-            "maximum": 7872,
-            "stddev": 2271.0065537857326,
-            "valid_percent": 0.00009564764936336924
-          },
-          "histogram": {
-            "count": 11,
-            "min": 1.0,
-            "max": 7872.0,
-            "buckets": [
-              503460,
-              0,
-              0,
-              161792,
-              283094,
-              0,
-              0,
-              0,
-              87727,
-              9431
-            ]
-          }
-        }
-      ],
-      "eo:bands": [
-        {
-          "name": "b1",
-          "description": "gray"
-        }
-      ],
+      "data_type": "uint16",
+      "raster:scale": 1.0,
+      "raster:offset": 0.0,
+      "raster:sampling": "point",
+      "statistics": {
+        "mean": 2107.524612053134,
+        "minimum": 1,
+        "maximum": 7872,
+        "stddev": 2271.006553785732,
+        "valid_percent": 0.00009564764936336924
+      },
+      "raster:histogram": {
+        "count": 11,
+        "min": 1.0,
+        "max": 7872.0,
+        "buckets": [
+          503460,
+          0,
+          0,
+          161792,
+          283094,
+          0,
+          0,
+          0,
+          87727,
+          9431
+        ]
+      },
       "roles": []
     }
-  },
-  "bbox": [
-    -61.28762442711404,
-    72.22979795551834,
-    -52.301598718454485,
-    74.62204314252978
-  ],
-  "stac_extensions": [
-    "https://stac-extensions.github.io/projection/v1.1.0/schema.json",
-    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
-    "https://stac-extensions.github.io/eo/v1.1.0/schema.json"
-  ]
+  }
 }
 ```
 
 ```json
-// rio stac S-2_20200422_COG.tif \
+// rio stac tests/fixtures/dataset_cloud_date_metadata.tif \
 //   -d 2020-04-22 \
 //   -c myprivatecollection \
 //   -p comments:name=myfile \
 //   --id COG \
 //   -n mosaic \
-//   --asset-href https://somewhere.overtherainbow.io/S-2_20200422_COG.tif \
+//   --asset-href https://somewhere.overtherainbow.io/dataset_cloud_date_metadata.tif \
 //   --asset-mediatype COG | jq
-// {
+{
   "type": "Feature",
-  "stac_version": "1.0.0",
+  "stac_version": "1.1.0",
+  "stac_extensions": [
+    "https://stac-extensions.github.io/projection/v2.1.0/schema.json",
+    "https://stac-extensions.github.io/raster/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/eo/v2.0.0/schema.json"
+  ],
   "id": "COG",
-  "properties": {
-    "comments:name": "myfile",
-    "proj:epsg": 32632,
-    "proj:geometry": {
-      "type": "Polygon",
-      "coordinates": [
-        [
-          [
-            342765.0,
-            5682885.0
-          ],
-          [
-            674215.0,
-            5682885.0
-          ],
-          [
-            674215.0,
-            5971585.0
-          ],
-          [
-            342765.0,
-            5971585.0
-          ],
-          [
-            342765.0,
-            5682885.0
-          ]
-        ]
-      ]
-    },
-    "proj:bbox": [
-      342765.0,
-      5682885.0,
-      674215.0,
-      5971585.0
-    ],
-    "proj:shape": [
-      28870,
-      33145
-    ],
-    "proj:transform": [
-      10.0,
-      0.0,
-      342765.0,
-      0.0,
-      -10.0,
-      5971585.0,
-      0.0,
-      0.0,
-      1.0
-    ],
-    "proj:projjson": {
-      "$schema": "https://proj.org/schemas/v0.4/projjson.schema.json",
-      "type": "ProjectedCRS",
-      "name": "WGS 84 / UTM zone 32N",
-      "base_crs": {
-        "name": "WGS 84",
-        "datum": {
-          "type": "GeodeticReferenceFrame",
-          "name": "World Geodetic System 1984",
-          "ellipsoid": {
-            "name": "WGS 84",
-            "semi_major_axis": 6378137,
-            "inverse_flattening": 298.257223563
-          }
-        },
-        "coordinate_system": {
-          "subtype": "ellipsoidal",
-          "axis": [
-            {
-              "name": "Geodetic latitude",
-              "abbreviation": "Lat",
-              "direction": "north",
-              "unit": "degree"
-            },
-            {
-              "name": "Geodetic longitude",
-              "abbreviation": "Lon",
-              "direction": "east",
-              "unit": "degree"
-            }
-          ]
-        },
-        "id": {
-          "authority": "EPSG",
-          "code": 4326
-        }
-      },
-      "conversion": {
-        "name": "UTM zone 32N",
-        "method": {
-          "name": "Transverse Mercator",
-          "id": {
-            "authority": "EPSG",
-            "code": 9807
-          }
-        },
-        "parameters": [
-          {
-            "name": "Latitude of natural origin",
-            "value": 0,
-            "unit": "degree",
-            "id": {
-              "authority": "EPSG",
-              "code": 8801
-            }
-          },
-          {
-            "name": "Longitude of natural origin",
-            "value": 9,
-            "unit": "degree",
-            "id": {
-              "authority": "EPSG",
-              "code": 8802
-            }
-          },
-          {
-            "name": "Scale factor at natural origin",
-            "value": 0.9996,
-            "unit": "unity",
-            "id": {
-              "authority": "EPSG",
-              "code": 8805
-            }
-          },
-          {
-            "name": "False easting",
-            "value": 500000,
-            "unit": "metre",
-            "id": {
-              "authority": "EPSG",
-              "code": 8806
-            }
-          },
-          {
-            "name": "False northing",
-            "value": 0,
-            "unit": "metre",
-            "id": {
-              "authority": "EPSG",
-              "code": 8807
-            }
-          }
-        ]
-      },
-      "coordinate_system": {
-        "subtype": "Cartesian",
-        "axis": [
-          {
-            "name": "Easting",
-            "abbreviation": "",
-            "direction": "east",
-            "unit": "metre"
-          },
-          {
-            "name": "Northing",
-            "abbreviation": "",
-            "direction": "north",
-            "unit": "metre"
-          }
-        ]
-      },
-      "id": {
-        "authority": "EPSG",
-        "code": 32632
-      }
-    },
-    "proj:wkt2": "PROJCS[\"WGS 84 / UTM zone 32N\",GEOGCS[\"WGS 84\",DATUM[\"WGS_1984\",SPHEROID[\"WGS 84\",6378137,298.257223563,AUTHORITY[\"EPSG\",\"7030\"]],AUTHORITY[\"EPSG\",\"6326\"]],PRIMEM[\"Greenwich\",0,AUTHORITY[\"EPSG\",\"8901\"]],UNIT[\"degree\",0.0174532925199433,AUTHORITY[\"EPSG\",\"9122\"]],AUTHORITY[\"EPSG\",\"4326\"]],PROJECTION[\"Transverse_Mercator\"],PARAMETER[\"latitude_of_origin\",0],PARAMETER[\"central_meridian\",9],PARAMETER[\"scale_factor\",0.9996],PARAMETER[\"false_easting\",500000],PARAMETER[\"false_northing\",0],UNIT[\"metre\",1,AUTHORITY[\"EPSG\",\"9001\"]],AXIS[\"Easting\",EAST],AXIS[\"Northing\",NORTH],AUTHORITY[\"EPSG\",\"32632\"]]",
-    "datetime": "2020-04-22T00:00:00Z"
-  },
   "geometry": {
     "type": "Polygon",
     "coordinates": [
       [
         [
-          6.745709371926977,
-          51.27558086786243
+          -44.84032,
+          -23.104184
         ],
         [
-          11.497498156319669,
-          51.270642883468916
+          -44.66872,
+          -23.104184
         ],
         [
-          11.64938680867944,
-          53.86346627759
+          -44.66872,
+          -22.932584
         ],
         [
-          6.608576517072109,
-          53.868886713141336
+          -44.84032,
+          -22.932584
         ],
         [
-          6.745709371926977,
-          51.27558086786243
+          -44.84032,
+          -23.104184
         ]
       ]
     ]
+  },
+  "bbox": [
+    -44.84032,
+    -23.104184,
+    -44.66872,
+    -22.932584
+  ],
+  "properties": {
+    "comments:name": "myfile",
+    "proj:code": "EPSG:4326",
+    "proj:shape": [
+      50,
+      50
+    ],
+    "proj:transform": [
+      0.003432,
+      0.0,
+      -44.84032,
+      0.0,
+      -0.003432,
+      -22.932584,
+      0.0,
+      0.0,
+      1.0
+    ],
+    "eo:cloud_cover": 2,
+    "datetime": "2020-04-22T00:00:00Z"
   },
   "links": [
     {
@@ -659,128 +404,101 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
   ],
   "assets": {
     "mosaic": {
-      "href": "https://somewhere.overtherainbow.io/S-2_20200422_COG.tif",
+      "href": "https://somewhere.overtherainbow.io/dataset_cloud_date_metadata.tif",
       "type": "image/tiff; application=geotiff; profile=cloud-optimized",
-      "raster:bands": [
-        {
-          "data_type": "uint8",
-          "scale": 1.0,
-          "offset": 0.0,
-          "sampling": "area",
-          "statistics": {
-            "mean": 70.14680057905686,
-            "minimum": 0,
-            "maximum": 255,
-            "stddev": 36.47197403839734,
-            "valid_percent": 49.83785997057175
-          },
-          "histogram": {
-            "count": 11,
-            "min": 0.0,
-            "max": 255.0,
-            "buckets": [
-              21135,
-              129816,
-              152194,
-              76363,
-              39423,
-              20046,
-              10272,
-              3285,
-              1115,
-              1574
-            ]
-          }
-        },
-        {
-          "data_type": "uint8",
-          "scale": 1.0,
-          "offset": 0.0,
-          "sampling": "area",
-          "statistics": {
-            "mean": 70.72913714816694,
-            "minimum": 0,
-            "maximum": 255,
-            "stddev": 34.031434334640124,
-            "valid_percent": 49.83785997057175
-          },
-          "histogram": {
-            "count": 11,
-            "min": 0.0,
-            "max": 255.0,
-            "buckets": [
-              14829,
-              116732,
-              171933,
-              81023,
-              38736,
-              18977,
-              8362,
-              2259,
-              918,
-              1454
-            ]
-          }
-        },
-        {
-          "data_type": "uint8",
-          "scale": 1.0,
-          "offset": 0.0,
-          "sampling": "area",
-          "statistics": {
-            "mean": 47.96346845392258,
-            "minimum": 0,
-            "maximum": 255,
-            "stddev": 32.447819767110225,
-            "valid_percent": 49.83785997057175
-          },
-          "histogram": {
-            "count": 11,
-            "min": 0.0,
-            "max": 255.0,
-            "buckets": [
-              110478,
-              177673,
-              93767,
-              41101,
-              20804,
-              7117,
-              1939,
-              856,
-              829,
-              659
-            ]
-          }
-        }
-      ],
-      "eo:bands": [
+      "data_type": "uint8",
+      "raster:scale": 1.0,
+      "raster:offset": 0.0,
+      "raster:sampling": "area",
+      "bands": [
         {
           "name": "b1",
-          "description": "red"
+          "eo:common_name": "red",
+          "statistics": {
+            "mean": 65.4388,
+            "minimum": 0,
+            "maximum": 216,
+            "stddev": 47.33717201692556,
+            "valid_percent": 0.04
+          },
+          "raster:histogram": {
+            "count": 11,
+            "min": 0.0,
+            "max": 216.0,
+            "buckets": [
+              771,
+              39,
+              101,
+              558,
+              588,
+              328,
+              87,
+              11,
+              12,
+              5
+            ]
+          }
         },
         {
           "name": "b2",
-          "description": "green"
+          "eo:common_name": "green",
+          "statistics": {
+            "mean": 91.0308,
+            "minimum": 0,
+            "maximum": 222,
+            "stddev": 62.43964326739864,
+            "valid_percent": 0.04
+          },
+          "raster:histogram": {
+            "count": 11,
+            "min": 0.0,
+            "max": 222.0,
+            "buckets": [
+              710,
+              39,
+              56,
+              59,
+              212,
+              741,
+              393,
+              244,
+              26,
+              20
+            ]
+          }
         },
         {
           "name": "b3",
-          "description": "blue"
+          "eo:common_name": "blue",
+          "statistics": {
+            "mean": 27.568,
+            "minimum": 0,
+            "maximum": 181,
+            "stddev": 24.540362181516393,
+            "valid_percent": 0.04
+          },
+          "raster:histogram": {
+            "count": 11,
+            "min": 0.0,
+            "max": 181.0,
+            "buckets": [
+              917,
+              718,
+              587,
+              197,
+              51,
+              9,
+              6,
+              7,
+              4,
+              4
+            ]
+          }
         }
       ],
       "roles": []
     }
   },
-  "bbox": [
-    6.608576517072109,
-    51.270642883468916,
-    11.64938680867944,
-    53.868886713141336
-  ],
-  "stac_extensions": [
-    "https://stac-extensions.github.io/projection/v1.1.0/schema.json",
-    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
-    "https://stac-extensions.github.io/eo/v1.1.0/schema.json"
-  ],
   "collection": "myprivatecollection"
 }
 ```
