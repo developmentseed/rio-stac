@@ -10,6 +10,7 @@ import numpy
 import pystac
 import pytest
 import rasterio
+from rasterio.vrt import WarpedVRT
 
 from rio_stac.stac import create_stac_item, get_raster_info
 
@@ -367,6 +368,18 @@ def test_mars_dataset():
         assert (
             rasterio.crs.CRS.from_wkt(item_dict["properties"]["proj:wkt2"]) == src_dst.crs
         )
+
+
+def test_proj_non_epsg_authority():
+    """A CRS from another authority (e.g. ESRI) is written as its `proj:code`, without `proj:wkt2`."""
+    src_path = os.path.join(PREFIX, "dataset_cog.tif")
+    with rasterio.open(src_path) as src_dst:
+        with WarpedVRT(src_dst, crs="ESRI:54009") as vrt:
+            item = create_stac_item(vrt, with_proj=True)
+    assert item.validate()
+    properties = item.to_dict()["properties"]
+    assert properties["proj:code"] == "ESRI:54009"
+    assert "proj:wkt2" not in properties
 
 
 def test_json_serialization():
