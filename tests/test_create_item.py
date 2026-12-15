@@ -453,3 +453,14 @@ def test_stats_with_nan_missing_nodata():
         info = get_raster_info(src)
         assert info[0]["statistics"]["minimum"] > 0
         assert info[0]["statistics"]["maximum"] > 0
+
+
+def test_valid_percent_without_nodata():
+    """All pixels are valid when nothing is masked.
+
+    Ref: https://github.com/developmentseed/rio-stac/issues/93
+    """
+    with rasterio.open(os.path.join(PREFIX, "dataset_cog.tif")) as src:
+        assert src.nodata is None
+        info = get_raster_info(src)
+    assert info[0]["statistics"]["valid_percent"] == 100
