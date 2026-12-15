@@ -101,7 +101,7 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
           "minimum": 1,
           "maximum": 7872,
           "stdev": 2271.0065537857326,
-          "valid_percent": 9.564764936336924e-05
+          "valid_percent": 100.0
         },
         "histogram": {
           "count": 11,
@@ -303,7 +303,7 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
             "minimum": 1,
             "maximum": 7872,
             "stddev": 2271.006553785732,
-            "valid_percent": 0.00009564764936336924
+            "valid_percent": 100.0
           },
           "histogram": {
             "count": 11,
@@ -430,7 +430,7 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
             "minimum": 0,
             "maximum": 216,
             "stddev": 47.33717201692556,
-            "valid_percent": 0.04
+            "valid_percent": 100.0
           },
           "histogram": {
             "count": 11,
@@ -460,7 +460,7 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
             "minimum": 0,
             "maximum": 222,
             "stddev": 62.43964326739864,
-            "valid_percent": 0.04
+            "valid_percent": 100.0
           },
           "histogram": {
             "count": 11,
@@ -490,7 +490,7 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
             "minimum": 0,
             "maximum": 181,
             "stddev": 24.540362181516393,
-            "valid_percent": 0.04
+            "valid_percent": 100.0
           },
           "histogram": {
             "count": 11,
