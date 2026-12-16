@@ -1,7 +1,9 @@
 
 `rio-stac` can be used either from the command line as a rasterio plugin (`rio stac`) or from your own script.
 
-For more information about the `Item` specification, please see https://github.com/radiantearth/stac-spec/blob/master/item-spec/item-spec.md
+For more information about the `Item` specification, please see https://github.com/radiantearth/stac-spec/blob/v1.1.0/item-spec/item-spec.md
+
+`rio-stac` follows the [STAC best practices](https://github.com/radiantearth/stac-spec/blob/v1.1.0/best-practices.md).
 
 # CLI
 
@@ -24,15 +26,18 @@ Options:
   --asset-href TEXT               Overwrite asset href.
   --asset-mediatype [COG|FLATGEOBUF|GEOJSON|GEOPACKAGE|GEOTIFF|HDF|HDF5|HTML|JPEG|JPEG2000|JSON|OCTET_STREAM|PNG|TEXT|TIFF|KML|XML|PDF|ZIP|NETCDF|COPC|VND_PMTILES|VND_APACHE_PARQUET|VND_ZARR|PARQUET|ZARR|auto]
                                   Asset media-type.
-  --with-proj / --without-proj    Add the 'projection' extension and
-                                  properties.  [default: with-proj]
+  --with-proj / --without-proj    Add the 'proj:*' item properties.  [default:
+                                  with-proj]
   --with-raster / --without-raster
-                                  Add the 'raster' extension and properties.
-                                  [default: with-raster]
-  --with-eo / --without-eo        Add the 'eo' extension and properties.
-                                  [default: with-eo]
-  --max-raster-size INTEGER       Limit array size from which to get the
-                                  raster statistics.  [default: 1024]
+                                  Add the 'raster:*' band fields.  [default:
+                                  with-raster]
+  --with-eo / --without-eo        Add the 'eo:*' band fields and item
+                                  properties.  [default: with-eo]
+  --with-statistics / --without-statistics
+                                  Add the band 'statistics', which reads the
+                                  pixels.  [default: with-statistics]
+  --max-raster-size INTEGER       Limit array size from which to get the band
+                                  statistics and histograms.  [default: 1024]
   --densify-geom INTEGER          Densifies the number of points on each edges
                                   of the polygon geometry to account for non-
                                   linear transformation.
@@ -58,7 +63,7 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
 
 - **extension** (-e, --extension)
 
-    STAC Item can have [extensions](https://github.com/radiantearth/stac-spec/tree/master/extensions) which indicates that the item has additional properies (e.g proj information). This option can be set multiple times.
+    STAC Item can have [extensions](https://github.com/radiantearth/stac-spec/tree/v1.1.0/extensions) which indicates that the item has additional properties (e.g projection information). This option can be set multiple times.
 
     You can pass the extension option multiple times: `-e extension1 -e extension2`.
 
@@ -78,46 +83,34 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
         "datetime": "2021-03-19T02:27:33.266356Z"
     }
     ```
-    
+
     `proj:bbox` and `proj:geometry` are omitted when the CRS is WGS84 as per v2.1.0.
 
     You can pass `--without-proj` to disable it.
 
 - **raster extension** (--with-raster / --without-raster)
 
-    By default the `raster` extension and properties will be added to the item.
+    By default the `raster` extension (v2.0.0) and properties will be added to the asset.
 
     link: https://github.com/stac-extensions/raster
 
     ```json
-    "raster:bands": [
-      {
-        "sampling": "point",
-        "data_type": "uint16",
-        "scale": 1,
-        "offset": 0,
-        "statistics": {
-          "mean": 2107.524612053134,
-          "minimum": 1,
-          "maximum": 7872,
-          "stdev": 2271.0065537857326,
-          "valid_percent": 9.564764936336924e-05
-        },
-        "histogram": {
-          "count": 11,
-          "min": 1,
-          "max": 7872,
-          "buckets": [503460, 0, 0, 161792, 283094, 0, 0, 0, 87727, 9431]
-        }
-      }
-    ]
+    "raster:scale": 1.0,
+    "raster:offset": 0.0,
+    "raster:sampling": "point",
+    "raster:histogram": {
+      "count": 11,
+      "min": 1.0,
+      "max": 7872.0,
+      "buckets": [503460, 0, 0, 161792, 283094, 0, 0, 0, 87727, 9431]
+    }
     ```
 
     You can pass `--without-raster` to disable it.
 
 - **eo extension** (--with-eo / --without-eo)
 
-    By default the `eo` extension and properties will be added to the item. The `eo:cloud_cover` value will be fetched from [GDAL Raster data model](https://gdal.org/en/stable/user/raster_data_model.html) metadata.
+    By default the `eo` properties will be added to the item/assets, and the `eo` extension (v2.0.0) is declared when any eo prop is written. The `eo:cloud_cover` value will be fetched from [GDAL Raster data model](https://gdal.org/en/stable/user/raster_data_model.html) metadata.
 
     link: https://github.com/stac-extensions/eo/
 
@@ -126,20 +119,25 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
     "eo:cloud_cover": 2
     ```
 
-    Asset's bands
+    The cloud cover is the `CLOUDCOVER` item of GDAL's [IMAGERY metadata domain](https://gdal.org/en/stable/user/raster_data_model.html#imagery-domain-remote-sensing). Other `eo:*` properties (e.g. `eo:snow_cover`) can be passed with `--property`.
+
+    Asset's bands: `eo:common_name` is written when the band's color interpretation is an [eo common band name](https://github.com/stac-extensions/eo/tree/v2.0.0#common-band-names) (e.g. `red`).
     ```json
-    "eo:bands": [
+    "bands": [
       {
         "name": "b1",
-        "description": "red"
+        "eo:common_name": "red",
+        ...
       },
       {
-        "name": "b2"
-        "description": "green"
+        "name": "b2",
+        "eo:common_name": "green",
+        ...
       },
       {
-        "name": "b3"
-        "description": "blue"
+        "name": "b3",
+        "eo:common_name": "blue",
+        ...
       }
     ],
     ```
@@ -199,8 +197,7 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
   "stac_version": "1.1.0",
   "stac_extensions": [
     "https://stac-extensions.github.io/projection/v2.1.0/schema.json",
-    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
-    "https://stac-extensions.github.io/eo/v1.1.0/schema.json"
+    "https://stac-extensions.github.io/raster/v2.0.0/schema.json"
   ],
   "id": "dataset_cog.tif",
   "geometry": {
@@ -292,44 +289,34 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
   "assets": {
     "asset": {
       "href": "/Users/vincentsarago/Dev/DevSeed/rio-stac/tests/fixtures/dataset_cog.tif",
-      "raster:bands": [
-        {
-          "data_type": "uint16",
-          "scale": 1.0,
-          "offset": 0.0,
-          "sampling": "point",
-          "statistics": {
-            "mean": 2107.524612053134,
-            "minimum": 1,
-            "maximum": 7872,
-            "stddev": 2271.006553785732,
-            "valid_percent": 0.00009564764936336924
-          },
-          "histogram": {
-            "count": 11,
-            "min": 1.0,
-            "max": 7872.0,
-            "buckets": [
-              503460,
-              0,
-              0,
-              161792,
-              283094,
-              0,
-              0,
-              0,
-              87727,
-              9431
-            ]
-          }
-        }
-      ],
-      "eo:bands": [
-        {
-          "name": "b1",
-          "description": "gray"
-        }
-      ],
+      "data_type": "uint16",
+      "raster:scale": 1.0,
+      "raster:offset": 0.0,
+      "raster:sampling": "point",
+      "statistics": {
+        "mean": 2107.524612053134,
+        "minimum": 1,
+        "maximum": 7872,
+        "stddev": 2271.006553785732,
+        "valid_percent": 0.00009564764936336924
+      },
+      "raster:histogram": {
+        "count": 11,
+        "min": 1.0,
+        "max": 7872.0,
+        "buckets": [
+          503460,
+          0,
+          0,
+          161792,
+          283094,
+          0,
+          0,
+          0,
+          87727,
+          9431
+        ]
+      },
       "roles": []
     }
   }
@@ -350,8 +337,8 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
   "stac_version": "1.1.0",
   "stac_extensions": [
     "https://stac-extensions.github.io/projection/v2.1.0/schema.json",
-    "https://stac-extensions.github.io/raster/v1.1.0/schema.json",
-    "https://stac-extensions.github.io/eo/v1.1.0/schema.json"
+    "https://stac-extensions.github.io/raster/v2.0.0/schema.json",
+    "https://stac-extensions.github.io/eo/v2.0.0/schema.json"
   ],
   "id": "COG",
   "geometry": {
@@ -419,12 +406,14 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
     "mosaic": {
       "href": "https://somewhere.overtherainbow.io/dataset_cloud_date_metadata.tif",
       "type": "image/tiff; application=geotiff; profile=cloud-optimized",
-      "raster:bands": [
+      "data_type": "uint8",
+      "raster:scale": 1.0,
+      "raster:offset": 0.0,
+      "raster:sampling": "area",
+      "bands": [
         {
-          "data_type": "uint8",
-          "scale": 1.0,
-          "offset": 0.0,
-          "sampling": "area",
+          "name": "b1",
+          "eo:common_name": "red",
           "statistics": {
             "mean": 65.4388,
             "minimum": 0,
@@ -432,7 +421,7 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
             "stddev": 47.33717201692556,
             "valid_percent": 0.04
           },
-          "histogram": {
+          "raster:histogram": {
             "count": 11,
             "min": 0.0,
             "max": 216.0,
@@ -451,10 +440,8 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
           }
         },
         {
-          "data_type": "uint8",
-          "scale": 1.0,
-          "offset": 0.0,
-          "sampling": "area",
+          "name": "b2",
+          "eo:common_name": "green",
           "statistics": {
             "mean": 91.0308,
             "minimum": 0,
@@ -462,7 +449,7 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
             "stddev": 62.43964326739864,
             "valid_percent": 0.04
           },
-          "histogram": {
+          "raster:histogram": {
             "count": 11,
             "min": 0.0,
             "max": 222.0,
@@ -481,10 +468,8 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
           }
         },
         {
-          "data_type": "uint8",
-          "scale": 1.0,
-          "offset": 0.0,
-          "sampling": "area",
+          "name": "b3",
+          "eo:common_name": "blue",
           "statistics": {
             "mean": 27.568,
             "minimum": 0,
@@ -492,7 +477,7 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
             "stddev": 24.540362181516393,
             "valid_percent": 0.04
           },
-          "histogram": {
+          "raster:histogram": {
             "count": 11,
             "min": 0.0,
             "max": 181.0,
@@ -509,20 +494,6 @@ The CLI can be run as is, just by passing a `source` raster data. You can also u
               4
             ]
           }
-        }
-      ],
-      "eo:bands": [
-        {
-          "name": "b1",
-          "description": "red"
-        },
-        {
-          "name": "b2",
-          "description": "green"
-        },
-        {
-          "name": "b3",
-          "description": "blue"
         }
       ],
       "roles": []
