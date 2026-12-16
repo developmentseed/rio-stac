@@ -172,9 +172,7 @@ def _get_stats(
             "minimum": arr.min().item(),
             "maximum": arr.max().item(),
             "stddev": arr.std().item(),
-            "valid_percent": float(
-                numpy.count_nonzero(~arr.mask) / float(arr.data.size) * 100
-            ),
+            "valid_percent": float(arr.count() / arr.size * 100),
         }
     }
 

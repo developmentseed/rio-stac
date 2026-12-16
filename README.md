@@ -159,7 +159,7 @@ $ pip install git+http://github.com/developmentseed/rio-stac
             "minimum": 1,
             "maximum": 7872,
             "stddev": 2271.006553785732,
-            "valid_percent": 0.00009564764936336924
+            "valid_percent": 100.0
           },
           "histogram": {
             "count": 11,
