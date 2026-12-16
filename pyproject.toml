@@ -23,7 +23,7 @@ dependencies = [
     "pystac>=1.0.0,<2.0.0",
 ]
 
-[project.optional-dependencies]
+[dependency-groups]
 test = [
     "pytest",
     "pytest-cov",
@@ -42,6 +42,9 @@ docs = [
     "mkdocstrings[python]>=0.25.1",
     "pygments",
 ]
+
+[tool.uv]
+default-groups = ["dev", "test"]
 
 [project.urls]
 Source = "https://github.com/developmentseed/rio-stac"

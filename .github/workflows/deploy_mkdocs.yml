@@ -20,15 +20,12 @@ jobs:
       - name: Checkout main
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
-      - name: Set up Python 3.13
-        uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405 # v6.2.0
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          python-version: 3.13
+          python-version: '3.13'
 
       - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -e .["docs"]
+        run: uv sync --locked --group docs
 
       - name: Deploy docs
-        run: mkdocs gh-deploy -f docs/mkdocs.yml --force
+        run: uv run mkdocs gh-deploy -f docs/mkdocs.yml --force

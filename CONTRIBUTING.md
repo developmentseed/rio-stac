@@ -7,13 +7,13 @@ Issues and pull requests are more than welcome.
 ```bash
 $ git clone https://github.com/developmentseed/rio-stac.git
 $ cd rio-stac
-$ pip install -e .["test","dev"]
+$ uv sync
 ```
 
 You can then run the tests with the following command:
 
 ```sh
-python -m pytest --cov rio_stac --cov-report term-missing
+uv run pytest --cov rio_stac --cov-report term-missing
 ```
 
 **pre-commit**
@@ -21,7 +21,7 @@ python -m pytest --cov rio_stac --cov-report term-missing
 This repo is set to use `pre-commit` to run *isort*, *flake8*, *pydocstring*, *black* ("uncompromising Python code formatter") and mypy when committing new code.
 
 ```bash
-$ pre-commit install
+$ uv run pre-commit install
 ```
 
 **Docs**
@@ -29,12 +29,12 @@ $ pre-commit install
 ```bash
 $ git clone https://github.com/developmentseed/rio-stac.git
 $ cd rio-stac
-$ pip install -e .["docs"]
+$ uv sync --group docs
 ```
 
 To manually deploy docs (note you should never need to do this because Github
 Actions deploys automatically for new commits.):
 
 ```bash
-$ mkdocs gh-deploy -f docs/mkdocs.yml
+$ uv run mkdocs gh-deploy -f docs/mkdocs.yml
 ```
