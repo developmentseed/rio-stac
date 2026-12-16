@@ -7,13 +7,13 @@ Issues and pull requests are more than welcome.
 ```bash
 $ git clone https://github.com/developmentseed/rio-stac.git
 $ cd rio-stac
-$ pip install -e .["test","dev"]
+$ uv sync
 ```
 
 You can then run the tests with the following command:
 
 ```sh
-python -m pytest --cov rio_stac --cov-report term-missing
+uv run pytest --cov rio_stac --cov-report term-missing
 ```
 
 **pre-commit**
@@ -21,7 +21,7 @@ python -m pytest --cov rio_stac --cov-report term-missing
 This repo is set to use `pre-commit` to run *isort*, *flake8*, *pydocstring*, *black* ("uncompromising Python code formatter") and mypy when committing new code.
 
 ```bash
-$ pre-commit install
+$ uv run pre-commit install
 ```
 
 **Docs**
@@ -29,24 +29,24 @@ $ pre-commit install
 ```bash
 $ git clone https://github.com/developmentseed/rio-stac.git
 $ cd rio-stac
-$ pip install -e .["doc"]
+$ uv sync --group doc --python 3.11
 ```
 
 Create API docs
 
 ```bash
-$ pdocs as_markdown --output_dir docs/docs/api/ --exclude_source --overwrite rio_stac.stac
+$ uv run --with "numpy<2" pdocs as_markdown --output_dir docs/docs/api/ --exclude_source --overwrite rio_stac.stac
 ```
 
 Hot-reloading docs:
 
 ```bash
-$ mkdocs serve
+$ uv run mkdocs serve -f docs/mkdocs.yml
 ```
 
 To manually deploy docs (note you should never need to do this because Github
 Actions deploys automatically for new commits.):
 
 ```bash
-$ mkdocs gh-deploy -f docs/mkdocs.yml
+$ uv run mkdocs gh-deploy -f docs/mkdocs.yml
 ```
