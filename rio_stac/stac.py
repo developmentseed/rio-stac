@@ -172,12 +172,7 @@ def _get_stats(
             "minimum": arr.min().item(),
             "maximum": arr.max().item(),
             "stddev": arr.std().item(),
-            "valid_percent": float(
-                # getmaskarray, as `arr.mask` is a scalar when nothing is masked
-                numpy.count_nonzero(~numpy.ma.getmaskarray(arr))
-                / float(arr.data.size)
-                * 100
-            ),
+            "valid_percent": float(arr.count() / arr.size * 100),
         }
     }
 
