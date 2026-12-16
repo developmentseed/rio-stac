@@ -101,8 +101,6 @@ def get_projection_info(
     see: https://github.com/stac-extensions/projection
 
     """
-
-    # Default to_authority confidence threshold (70) still requires an equivalent CRS. Setting to higher values misses good matches
     authority = src_dst.crs.to_authority() if src_dst.crs else None
     code = ":".join(authority) if authority else None
 
