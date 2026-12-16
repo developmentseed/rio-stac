@@ -29,19 +29,7 @@ $ uv run pre-commit install
 ```bash
 $ git clone https://github.com/developmentseed/rio-stac.git
 $ cd rio-stac
-$ uv sync --group doc --python 3.11
-```
-
-Create API docs
-
-```bash
-$ uv run --with "numpy<2" pdocs as_markdown --output_dir docs/docs/api/ --exclude_source --overwrite rio_stac.stac
-```
-
-Hot-reloading docs:
-
-```bash
-$ uv run mkdocs serve -f docs/mkdocs.yml
+$ uv sync --group docs
 ```
 
 To manually deploy docs (note you should never need to do this because Github
