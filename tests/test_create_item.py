@@ -10,6 +10,8 @@ import numpy
 import pystac
 import pytest
 import rasterio
+from rasterio.io import MemoryFile
+from rasterio.transform import from_bounds
 from rasterio.vrt import WarpedVRT
 
 from rio_stac.stac import create_stac_item, get_raster_info
@@ -274,6 +276,40 @@ def test_dateline_polygon_split():
     )
     item_dict = item.to_dict()
     assert item_dict["geometry"]["type"] == "MultiPolygon"
+
+
+def test_dateline_bbox():
+    """bbox of a dataset crossing the antimeridian has west > east (RFC 7946 5.2)."""
+    src_path = os.path.join(PREFIX, "dataset_dateline.tif")
+    item = create_stac_item(src_path, input_datetime=input_date)
+    west, south, east, north = item.bbox
+    assert west > east
+    assert 177 < west < 180
+    assert -180 < east < -178
+    assert 50 < south < north < 53
+
+    # Footprint in Pacific Mercator straddling 180° (~179.97°E to ~179.17°W)
+    with MemoryFile() as memfile:
+        with memfile.open(
+            driver="GTiff",
+            height=10,
+            width=10,
+            count=1,
+            dtype="uint16",
+            crs="EPSG:3832",
+            transform=from_bounds(3336000.0, -2080000.0, 3432000.0, -1984000.0, 10, 10),
+        ) as dst:
+            dst.write(numpy.ones((1, 10, 10), dtype="uint16"))
+
+        with memfile.open() as src_dst:
+            item = create_stac_item(src_dst, input_datetime=input_date)
+            assert item.bbox == pytest.approx(
+                [179.9677979, -18.4776694, -179.1698194, -17.6528133]
+            )
+
+    # A dataset that doesn't cross the antimeridian keeps its usual bbox
+    item = create_stac_item(os.path.join(PREFIX, "dataset_cog.tif"))
+    assert item.bbox[0] < item.bbox[2]
 
 
 def test_negative_nodata():

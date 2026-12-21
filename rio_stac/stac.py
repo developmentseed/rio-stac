@@ -39,6 +39,41 @@ def bbox_to_geom(bbox: Tuple[float, float, float, float]) -> Dict:
     }
 
 
+def _antimeridian_bbox(geom: Dict) -> Tuple[float, float, float, float]:
+    """Return the bbox of a geographic geometry, allowing for the antimeridian.
+
+    When a footprint crossing the antimeridian is split into a MultiPolygon, the
+    plain min/max of its coordinates spans the whole globe. Following RFC 7946
+    section 5.2, the bbox is instead the smallest longitude range covering every
+    part, and `west > east` when that range crosses the antimeridian.
+
+    """
+    bbox = feature_bounds(geom)
+    if geom["type"] != "MultiPolygon":
+        return bbox
+
+    # Longitude interval covered by each part, merged where they overlap.
+    intervals = sorted(
+        feature_bounds({"type": "Polygon", "coordinates": part})[0::2]
+        for part in geom["coordinates"]
+    )
+    merged: List[List[float]] = []
+    for west, east in intervals:
+        if merged and west <= merged[-1][1]:
+            merged[-1][1] = max(merged[-1][1], east)
+        else:
+            merged.append([west, east])
+
+    # The bbox leaves out the widest empty longitude range. Keep the usual
+    # bbox unless that range is between two parts rather than across ±180.
+    gap, west, east = 360.0 - (merged[-1][1] - merged[0][0]), merged[0][0], merged[-1][1]
+    for previous, following in zip(merged, merged[1:]):
+        if following[0] - previous[1] > gap:
+            gap, west, east = following[0] - previous[1], following[0], previous[1]
+
+    return (west, bbox[1], east, bbox[3])
+
+
 def get_dataset_geom(
     src_dst: Union[DatasetReader, DatasetWriter, WarpedVRT, MemoryFile],
     densify_pts: int = 0,
@@ -71,7 +106,7 @@ def get_dataset_geom(
 
         # 3. Reproject the geometry to "epsg:4326"
         geom = warp.transform_geom(src_dst.crs, geographic_crs, geom, precision=precision)
-        bbox = feature_bounds(geom)
+        bbox = _antimeridian_bbox(geom)
 
     else:
         warnings.warn(
