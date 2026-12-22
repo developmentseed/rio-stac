@@ -1,5 +1,6 @@
 ## Unreleased
 
+* fix `bbox` for datasets crossing the antimeridian: it now has `west > east` as per RFC 7946 instead of spanning `-180` to `180`
 * **breaking**: update the `projection` extension to `v2.1.0` (was `v1.1.0`). `proj:epsg` (e.g. `32621`) becomes `proj:code` (e.g. `"EPSG:32621"`, or another authority such as `"ESRI:54009"`, or `null` when there is no authority code), and `proj:bbox`/`proj:geometry` are omitted when the CRS is WGS84. `get_projection_info` returns `code` instead of `epsg`.
 
 ## 0.12.0 (2025-09-17)
